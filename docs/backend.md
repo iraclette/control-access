@@ -49,9 +49,20 @@ in `web.yml`, which starts the backend for the developer console tests.
 
 ## Developer API (`/v2/dev/*`)
 
-Read-only, for the website's `/staff/dev` page. Endpoints: `overview`, `devices`,
-`firmware`, `buildings`, `scans`. Never returns the device secret, PIN or tag hashes, or
-firmware binaries. Changing devices, keys or firmware stays in the old admin UI.
+For the website's developer console (`/staff/dev`). Reads: `overview`, `devices`, `firmware`,
+`buildings`, `scans`, `flats`, `flats/{id}`, `audit` (`app/api/routes/dev.py`). Changes
+(`app/api/routes/dev_admin.py`): everything the old admin panel does, with the same rules
+(unique flat numbers and PINs, 4–12 digit PINs, releases uploaded inactive), plus:
+
+- every change is written to `dev_audit_log` with the staff member's user id;
+- anything that changes who can get in (access, PINs, tags, a flat's or controller's
+  building, controller settings, firmware activation) bumps the sync version;
+- activating firmware needs `confirm_version` equal to the release's version;
+- uploads must be ESP32 images (first byte `0xE9`) of at most 4 MB.
+
+It never returns the device secret, PIN or tag hashes (tags show an 8-digit prefix), or
+firmware binaries. A generated PIN is returned once and never stored in clear. The old admin
+panel (`/admin-ui`, `/admin/*`) is unchanged and keeps working alongside.
 
 Auth: the website forwards the staff member's Supabase access token (via its `/api/dev/*`
 relay). The backend verifies it against the project's public keys
@@ -64,7 +75,10 @@ changes nothing.
 
 1. Apply the Supabase migrations to Gori (`site` schema, and the `public` lockdown that stops
    new Alembic tables from getting API grants by default).
-2. Set `SUPABASE_URL` (and `SUPABASE_JWT_SECRET` if Gori still uses HS256 keys) on the
+2. Run `alembic upgrade head` against Gori yourself (adds `dev_audit_log`). The Render start
+   command only starts uvicorn, it doesn't migrate, and every console change fails until the
+   table exists.
+3. Set `SUPABASE_URL` (and `SUPABASE_JWT_SECRET` if Gori still uses HS256 keys) on the
    Render service, then deploy. `requirements.txt` gained PyJWT; nothing else changes for the
    ESP32 endpoints (pinned by the contract tests).
-3. Create your account with role `dev` (`apps/web/scripts/create-staff.mjs`).
+4. Create your account with role `dev` (`apps/web/scripts/create-staff.mjs`).

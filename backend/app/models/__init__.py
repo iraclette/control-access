@@ -6,5 +6,6 @@ from .firmware import FirmwareRelease
 from .building import Building
 from .tag import RfidTag
 from .pending_scan import PendingScan
+from .audit import DevAuditLog
 
-__all__ = ["Base", "Flat", "Device", "SyncState", "FirmwareRelease", "Building", "RfidTag", "PendingScan"]
+__all__ = ["Base", "Flat", "Device", "SyncState", "FirmwareRelease", "Building", "RfidTag", "PendingScan", "DevAuditLog"]

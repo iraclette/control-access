@@ -12,18 +12,33 @@ from app.main import app
 from tests.conftest import make_token
 from tests.factories import DEVICE_SECRET, TAG_HASH, seed_building
 
-DEV_PATHS = sorted(r.path for r in app.routes if getattr(r, "path", "").startswith("/v2/dev"))
+DEV_ROUTES = sorted(
+    (method, r.path.replace("{flat_id}", "1").replace("{tag_id}", "1").replace("{building_id}", "1")
+     .replace("{device_id}", "DOOR1").replace("{release_id}", "1").replace("{scan_id}", "1"))
+    for r in app.routes if getattr(r, "path", "").startswith("/v2/dev") for method in r.methods
+)
+# Read endpoints without parameters: checked for leaked secrets below.
+DEV_PATHS = sorted(path for method, path in DEV_ROUTES if method == "GET" and "/1" not in path)
 
 
-def test_all_dev_routes_are_listed():
-    assert DEV_PATHS == ["/v2/dev/buildings", "/v2/dev/devices", "/v2/dev/firmware", "/v2/dev/overview", "/v2/dev/scans"]
+def test_read_only_listing_is_unchanged():
+    assert DEV_PATHS == [
+        "/v2/dev/audit", "/v2/dev/buildings", "/v2/dev/devices", "/v2/dev/firmware", "/v2/dev/flats",
+        "/v2/dev/overview", "/v2/dev/scans",
+    ]
 
 
 # ---------- who gets in ----------
 
-@pytest.mark.parametrize("path", DEV_PATHS)
-def test_every_dev_route_needs_a_token(client, path):
-    assert client.get(path).status_code == 401
+@pytest.mark.parametrize("method,path", DEV_ROUTES)
+def test_every_dev_route_needs_a_token(client, method, path):
+    assert client.request(method, path).status_code == 401
+
+
+@pytest.mark.parametrize("method,path", DEV_ROUTES)
+def test_every_dev_route_refuses_staff(client, staff_user, method, path):
+    _, headers = staff_user("staff")
+    assert client.request(method, path, headers=headers).status_code == 403
 
 
 @pytest.mark.parametrize(
@@ -125,7 +140,7 @@ def test_no_secrets_anywhere(dev):
     """Device secret, PIN/tag hashes and firmware binaries must never leave through /v2/dev."""
     from app.core.security import hash_pin
 
-    everything = json.dumps([dev(path) for path in DEV_PATHS])
+    everything = json.dumps([dev(path) for path in DEV_PATHS] + [dev("/v2/dev/flats/1")])
     for secret in [DEVICE_SECRET, TAG_HASH, hash_pin("123456"), hash_pin("654321"), "c" * 64]:
         assert secret not in everything
     for key in ['"secret"', '"pin_hash"', '"hash"', '"content"']:

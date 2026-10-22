@@ -124,8 +124,22 @@ sees no leads and can't upload; nobody (staff included) can change roles through
 
 ## Developer console (`/staff/dev`)
 
-Only listed for the `dev` role. Shows the access-control system read-only: flats/tags/devices
-counts, every controller with its firmware and whether it will update on its next sync,
-firmware releases with how many devices run each, buildings, and unassigned tag scans. Data
-comes from the backend's `/v2/dev` API through the server-side relay
-`src/app/api/dev/[...path]/route.ts` (needs `ACCESS_API_URL`); see `docs/backend.md`.
+Only listed for the `dev` role. Everything the old admin panel (`/admin-ui` on the backend)
+can do, with personal accounts instead of the shared password, and a change log:
+
+- **Overview**: counts, controllers (type, building, unlock time, enable/disable, firmware and
+  whether it will update), registering a controller, forcing a full sync.
+- **Flats and keys**: list with search and building filter, add; per flat: number, resident,
+  building, access on/off, set or generate a PIN (a generated one is shown once), RFID tags
+  (add by hash, disable, delete), delete the flat.
+- **Buildings**: add, elevator PINs on/off.
+- **Firmware**: releases, upload (never starts an update), activate (type the version to
+  confirm: it updates every controller of that type).
+- **New tags**: tags tapped on the enroller; assign to a flat (moves an already registered
+  tag) or discard.
+- **Change log**: who changed what, from `dev_audit_log`.
+
+Pages are in `src/app/[lang]/staff/dev/`, shared pieces in `src/components/staff/dev/DevFrame.tsx`.
+Data goes through the server-side relay `src/app/api/dev/[...path]/route.ts` (needs
+`ACCESS_API_URL`), which only forwards the `/v2/dev` endpoints with their methods; the backend
+checks the role itself. See `docs/backend.md`.
