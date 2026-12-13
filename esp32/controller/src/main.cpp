@@ -8,6 +8,7 @@
 #include <WiFiClientSecure.h>
 #include <Preferences.h>
 #include <time.h>
+#include <esp_system.h>
 #include "certs.h"
 #include "secrets.h"
 #include "sync_parser.h"
@@ -88,7 +89,12 @@ void unlockDoor() {
 }
 
 // ---------- Remote logging ----------
+// Lands in the Render logs as "[ESP LOG] <deviceId> fw=<ver> <msg>". Opens its own
+// TLS connection, so never call it while another HTTPS client is still alive --
+// two TLS contexts at once can run the heap out.
 void logRemote(const String &msg) {
+  Serial.print("[remote] ");
+  Serial.println(msg);
   if (WiFi.status() != WL_CONNECTED) return;
 
   WiFiClientSecure client;
@@ -97,17 +103,45 @@ void logRemote(const String &msg) {
   HTTPClient http;
   String url = String(BASE_URL) + "/device_logs";
   if (!http.begin(client, url)) return;
+  http.setTimeout(5000);
 
   http.addHeader("X-Device-Secret", DEVICE_SECRET);
   http.addHeader("Content-Type", "application/json");
 
-  StaticJsonDocument<256> doc;
-  doc["msg"] = msg;
+  JsonDocument doc;
+  doc["msg"] = deviceId + " fw=" + CURRENT_FW_VERSION + " " + msg;
   String body;
   serializeJson(doc, body);
 
   http.POST(body);
   http.end();
+}
+
+static const char* resetReasonStr(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:  return "power-on";
+    case ESP_RST_SW:       return "software";
+    case ESP_RST_PANIC:    return "crash";
+    case ESP_RST_INT_WDT:  return "int-watchdog";
+    case ESP_RST_TASK_WDT: return "task-watchdog";
+    case ESP_RST_WDT:      return "watchdog";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_EXT:      return "reset-pin";
+    case ESP_RST_DEEPSLEEP:return "deepsleep";
+    default:               return "unknown";
+  }
+}
+
+static const char* wifiStatusStr(wl_status_t s) {
+  switch (s) {
+    case WL_CONNECTED:      return "connected";
+    case WL_NO_SSID_AVAIL:  return "SSID not found";
+    case WL_CONNECT_FAILED: return "connect failed (wrong password?)";
+    case WL_CONNECTION_LOST:return "connection lost";
+    case WL_DISCONNECTED:   return "disconnected";
+    case WL_IDLE_STATUS:    return "idle";
+    default:                return "other";
+  }
 }
 
 // ---------- OTA download ----------
@@ -116,6 +150,7 @@ bool otaDownloadAndUpdate(String binUrl, const char* expectedSha256 /* can be nu
   if (!expectedSha256 || strlen(expectedSha256) != 64) {
     Serial.println("OTA refused: missing/invalid sha256");
     setLedMode(LED_OTA_FAIL);
+    logRemote("OTA REFUSED: missing/invalid sha256");
     return false;
   }
 
@@ -132,6 +167,7 @@ bool otaDownloadAndUpdate(String binUrl, const char* expectedSha256 /* can be nu
   HTTPClient http;
   if (!http.begin(client, binUrl)) {
     Serial.println("OTA http.begin failed");
+    logRemote("OTA FAILED: http.begin");
     return false;
   }
 
@@ -142,6 +178,8 @@ bool otaDownloadAndUpdate(String binUrl, const char* expectedSha256 /* can be nu
     Serial.print("OTA HTTP ");
     Serial.println(code);
     http.end();
+    logRemote("OTA FAILED: HTTP " + String(code) + " " + HTTPClient::errorToString(code) +
+              " freeHeap=" + String(ESP.getFreeHeap()));
     return false;
   }
 
@@ -149,6 +187,7 @@ bool otaDownloadAndUpdate(String binUrl, const char* expectedSha256 /* can be nu
   if (len <= 0) {
     Serial.println("OTA invalid content length");
     http.end();
+    logRemote("OTA FAILED: invalid content length " + String(len));
     return false;
   }
 
@@ -157,6 +196,7 @@ bool otaDownloadAndUpdate(String binUrl, const char* expectedSha256 /* can be nu
   if (!Update.begin(len)) {
     Serial.println("OTA Update.begin failed");
     http.end();
+    logRemote("OTA FAILED: Update.begin(" + String(len) + "): " + Update.errorString());
     return false;
   }
 
@@ -204,6 +244,8 @@ bool otaDownloadAndUpdate(String binUrl, const char* expectedSha256 /* can be nu
     Update.abort();
     mbedtls_sha256_free(&shaCtx);
     setLedMode(LED_OTA_FAIL);
+    logRemote("OTA FAILED: download incomplete " + String((unsigned)written) + "/" + String(len) +
+              " bytes freeHeap=" + String(ESP.getFreeHeap()));
     return false;
   }
 
@@ -234,11 +276,13 @@ bool otaDownloadAndUpdate(String binUrl, const char* expectedSha256 /* can be nu
     Serial.print("OTA Update.end failed: ");
     Serial.println(Update.errorString());
     setLedMode(LED_OTA_FAIL);
+    logRemote(String("OTA FAILED: Update.end: ") + Update.errorString());
     return false;
   }
 
   Serial.println("OTA success (sha256 verified), rebooting...");
   setLedMode(LED_OTA_SUCCESS);
+  logRemote("OTA OK (" + String(len) + " bytes, sha256 verified), rebooting");
   delay(500);
   ESP.restart();
   return true;
@@ -252,7 +296,8 @@ bool syncOnce() {
   SyncData data;
   data.version = lastKnownVersion;
   data.unlockMs = unlockMs;
-  bool parsed;
+  bool parsed = false;
+  String syncErr;
   {
     // Scoped so client/http (and their TLS buffers) are fully destructed before
     // we get to the OTA download below -- otherwise this connection's SSL context
@@ -267,23 +312,29 @@ bool syncOnce() {
     String url = String(BASE_URL) + "/device/" + deviceId + "/sync";
     if (!http.begin(client, url)) {
       Serial.println("Sync http.begin failed");
-      return false;
-    }
-    http.addHeader("X-Device-Secret", DEVICE_SECRET);
-    http.addHeader("X-Firmware-Version", CURRENT_FW_VERSION);
+      syncErr = "http.begin failed";
+    } else {
+      http.addHeader("X-Device-Secret", DEVICE_SECRET);
+      http.addHeader("X-Firmware-Version", CURRENT_FW_VERSION);
 
-    int code = http.GET();
-    if (code != 200) {
-      Serial.print("Sync HTTP ");
-      Serial.println(code);
+      int code = http.GET();
+      if (code != 200) {
+        Serial.print("Sync HTTP ");
+        Serial.println(code);
+        syncErr = "HTTP " + String(code) + " " + HTTPClient::errorToString(code);
+      } else {
+        Stream &stream = http.getStream();
+        stream.setTimeout(5000);
+        parsed = parseSync(stream, data);
+      }
       http.end();
-      return false;
     }
+  }
 
-    Stream &stream = http.getStream();
-    stream.setTimeout(5000);
-    parsed = parseSync(stream, data);
-    http.end();
+  if (syncErr.length() > 0) {
+    logRemote("SYNC FAILED: " + syncErr + " rssi=" + String(WiFi.RSSI()) +
+              " freeHeap=" + String(ESP.getFreeHeap()));
+    return false;
   }
 
   if (!parsed) {
@@ -314,6 +365,13 @@ bool syncOnce() {
   Serial.println(ESP.getFreeHeap());
   Serial.print("unlockMs=");
   Serial.println(unlockMs);
+  static bool reportedFirstSync = false;
+  if (!reportedFirstSync) {
+    reportedFirstSync = true;
+    logRemote("FIRST SYNC OK: pins=" + String((int)allowedPins.size()) + " tags=" +
+              String((int)allowedTags.size()) + " version=" + String(lastKnownVersion) +
+              " freeHeap=" + String(ESP.getFreeHeap()));
+  }
   // OTA embedded in sync
   {
     const String &targetVer = data.otaVersion;
@@ -323,6 +381,8 @@ bool syncOnce() {
     if (targetVer.length() > 0 && binUrl.length() > 0 && targetVer != CURRENT_FW_VERSION) {
       Serial.print("🧩 OTA available. target=");
       Serial.println(targetVer);
+      logRemote("OTA START: " + String(CURRENT_FW_VERSION) + " -> " + targetVer +
+                " freeHeap=" + String(ESP.getFreeHeap()));
       otaDownloadAndUpdate(binUrl, shaStr.length() > 0 ? shaStr.c_str() : nullptr);
     }
   }
@@ -359,6 +419,7 @@ void checkVersionAndMaybeSync() {
   String url = String(BASE_URL) + "/device/" + deviceId + "/version";
   if (!http.begin(client, url)) {
     Serial.println("Version check http.begin failed");
+    logRemote("VERSION CHECK FAILED: http.begin");
     return;
   }
   http.addHeader("X-Device-Secret", DEVICE_SECRET);
@@ -368,6 +429,7 @@ void checkVersionAndMaybeSync() {
     Serial.print("Version check HTTP ");
     Serial.println(code);
     http.end();
+    logRemote("VERSION CHECK FAILED: HTTP " + String(code) + " " + HTTPClient::errorToString(code));
     return;
   }
 
@@ -379,6 +441,7 @@ void checkVersionAndMaybeSync() {
   if (err) {
     Serial.print("Version check JSON error: ");
     Serial.println(err.c_str());
+    logRemote(String("VERSION CHECK FAILED: JSON ") + err.c_str());
     return;
   }
 
@@ -449,6 +512,8 @@ void setup() {
   Serial.println(deviceId);
   Serial.print("FW_VERSION=");
   Serial.println(CURRENT_FW_VERSION);
+  Serial.print("RESET_REASON=");
+  Serial.println(resetReasonStr(esp_reset_reason()));
 
   prefs.begin("ota", false);
   uint32_t bootAttempt = prefs.getUInt("bootAttempt", 0) + 1;
@@ -469,6 +534,7 @@ void setup() {
   // credential caching buys us nothing and is one more thing that can get
   // corrupted by a power loss mid-write, so skip it entirely.
   WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.print("WiFi");
   uint32_t t0 = millis();
@@ -480,9 +546,16 @@ void setup() {
 
   if (WiFi.status() == WL_CONNECTED) {
     Serial.print("WiFi connected, IP=");
-    Serial.println(WiFi.localIP());
+    Serial.print(WiFi.localIP());
+    Serial.print(" RSSI=");
+    Serial.println(WiFi.RSSI());
 
     syncTime();
+
+    logRemote(String("BOOT: reset=") + resetReasonStr(esp_reset_reason()) +
+              " attempt=" + String(bootAttempt) + " rssi=" + String(WiFi.RSSI()) +
+              " ip=" + WiFi.localIP().toString() + " freeHeap=" + String(ESP.getFreeHeap()) +
+              " clock=" + String((long)time(nullptr)));
 
     if (bootAttempt > BOOT_FAIL_THRESHOLD && lastGoodVersion.length() > 0 && lastGoodVersion != CURRENT_FW_VERSION) {
       // Rebooted repeatedly without ever completing a sync on this firmware -- likely a bad OTA.
@@ -499,7 +572,8 @@ void setup() {
     lastVersionCheckMs = millis();
     setLedMode(LED_SYNC_OK); // or LED_SYNC_OK after sync
   } else {
-    Serial.println("WiFi not connected (offline mode)");
+    Serial.print("WiFi not connected (offline mode): ");
+    Serial.println(wifiStatusStr(WiFi.status()));
   }
 
 }
@@ -507,6 +581,30 @@ void setup() {
 // ---------- Loop ----------
 void loop() {
   ledTask();
+
+  static bool wasConnected = (WiFi.status() == WL_CONNECTED);
+  static uint32_t wifiDownSinceMs = wasConnected ? 0 : millis();
+  bool connected = (WiFi.status() == WL_CONNECTED);
+  if (!connected && wasConnected) {
+    wifiDownSinceMs = millis();
+    Serial.println("WiFi lost");
+  } else if (connected && !wasConnected) {
+    uint32_t downS = (millis() - wifiDownSinceMs) / 1000;
+    Serial.print("WiFi back after ");
+    Serial.print(downS);
+    Serial.println("s");
+    // Booted (or stayed) offline long enough to miss NTP: without a real clock
+    // every TLS cert check fails, so fix the clock before anything else.
+    if (time(nullptr) < 8 * 3600 * 2) syncTime();
+    logRemote("WIFI BACK after " + String(downS) + "s rssi=" + String(WiFi.RSSI()) +
+              " never_synced=" + String(lastKnownVersion == -1 ? "yes" : "no"));
+    if (lastKnownVersion == -1) {
+      if (syncOnce()) setLedMode(LED_SYNC_OK);
+      lastSyncMs = millis();
+      lastVersionCheckMs = millis();
+    }
+  }
+  wasConnected = connected;
 
   if (!pinBuffer.isEmpty() && millis() - lastKeyMs > PIN_TIMEOUT_MS) resetPin();
 
