@@ -1,6 +1,9 @@
 // Host-side tests for src/sync_parser.h -- run with: pio test -e native
 #include <unity.h>
 #include <string>
+// Key budget for the low-heap test: -1 = unlimited, otherwise how many more keys fit.
+static int g_keyBudget = -1;
+#define KEYS_HEAP_OK() (g_keyBudget < 0 || g_keyBudget-- > 0)
 #include "sync_parser.h"
 
 // Feeds a fixed buffer. With burst > 0 it behaves like a slow socket: only `burst`
@@ -88,7 +91,7 @@ void test_parse_hex_hash() {
 }
 
 void test_is_allowed_case_insensitive() {
-  std::vector<KeyHash> list = {keyOf(hashHex(1)), keyOf(hashHex(2))};
+  KeyList list = {keyOf(hashHex(1)), keyOf(hashHex(2))};
   finalizeKeys(list);
   std::string upper = hashHex(2);
   for (auto &c : upper) c = toupper(c);
@@ -99,7 +102,7 @@ void test_is_allowed_case_insensitive() {
 }
 
 void test_finalize_sorts_and_dedupes() {
-  std::vector<KeyHash> v = {keyOf(hashHex(3)), keyOf(hashHex(1)), keyOf(hashHex(3)), keyOf(hashHex(2))};
+  KeyList v = {keyOf(hashHex(3)), keyOf(hashHex(1)), keyOf(hashHex(3)), keyOf(hashHex(2))};
   finalizeKeys(v);
   TEST_ASSERT_EQUAL(3, v.size());
   TEST_ASSERT_TRUE(std::is_sorted(v.begin(), v.end()));
@@ -233,6 +236,39 @@ void test_garbage_fails() {
   }
 }
 
+// Heap runs out mid-tags: keys stop being stored, but parsing goes on to the end and
+// the OTA offer after the arrays is still read -- old firmware lost it here and could
+// never update itself out of the out-of-memory state.
+void test_low_heap_truncates_but_keeps_ota() {
+  std::string pins, tags;
+  for (int i = 0; i < 50; i++) pins += (i ? "," : "") + pinEntry(hashHex(i), true);
+  for (int i = 0; i < 500; i++) tags += (i ? "," : "") + tagEntry(hashHex(1000 + i), true);
+  std::string json = snapshot(pins, tags,
+                              "{\"version\":\"1.0.14\",\"url\":\"/device/firmware/x.bin\",\"sha256\":\"" +
+                                  hashHex(9) + "\"}");
+  fakeclock::now() = 0;
+  FakeStream s(json);
+  SyncData d = freshData();
+  g_keyBudget = 120;
+  bool ok = parseSync(s, d);
+  g_keyBudget = -1;
+  TEST_ASSERT_TRUE(ok);
+  TEST_ASSERT_TRUE(d.truncated);
+  TEST_ASSERT_EQUAL(50, d.pins.size());
+  TEST_ASSERT_EQUAL(70, d.tags.size());
+  TEST_ASSERT_EQUAL_STRING("1.0.14", d.otaVersion.c_str());
+  TEST_ASSERT_EQUAL_STRING("/device/firmware/x.bin", d.otaUrl.c_str());
+  TEST_ASSERT_EQUAL(json.size(), s.consumed());
+}
+
+void test_untruncated_by_default() {
+  fakeclock::now() = 0;
+  FakeStream s(snapshot(pinEntry(hashHex(1), true), tagEntry(hashHex(2), true)));
+  SyncData d = freshData();
+  TEST_ASSERT_TRUE(parseSync(s, d));
+  TEST_ASSERT_FALSE(d.truncated);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_parse_hex_hash);
@@ -248,5 +284,7 @@ int main() {
   RUN_TEST(test_large_snapshot_over_slow_stream);
   RUN_TEST(test_truncated_response_fails);
   RUN_TEST(test_garbage_fails);
+  RUN_TEST(test_low_heap_truncates_but_keeps_ota);
+  RUN_TEST(test_untruncated_by_default);
   return UNITY_END();
 }

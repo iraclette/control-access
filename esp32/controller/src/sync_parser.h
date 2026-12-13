@@ -5,11 +5,23 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <string.h>
-#include <vector>
+#include <deque>
 #include <array>
 #include <algorithm>
 
 typedef std::array<uint8_t, 32> KeyHash;
+// A deque, not a vector: it grows in 512-byte chunks instead of reallocating one
+// contiguous block. With a vector, ~1500 keys needed a single 64 KB block that the
+// fragmented heap didn't have -> uncatchable std::bad_alloc -> abort() -> reboot loop
+// on every full sync (found on the C3 bench).
+typedef std::deque<KeyHash> KeyList;
+
+// The firmware defines this (before including this header) to stop storing keys when
+// the heap runs low; the rest of the response is still parsed, so the OTA offer that
+// comes after the key arrays is never lost. Host tests: always true unless overridden.
+#ifndef KEYS_HEAP_OK
+#define KEYS_HEAP_OK() true
+#endif
 
 // ---------- Key hash helpers ----------
 static int hexNibble(char c) {
@@ -30,7 +42,7 @@ static bool parseHexHash(const char* hex, KeyHash &out) {
   return true;
 }
 
-static bool isAllowed(const std::vector<KeyHash> &list, const String &hexHash) {
+static bool isAllowed(const KeyList &list, const String &hexHash) {
   KeyHash h;
   return parseHexHash(hexHash.c_str(), h) && std::binary_search(list.begin(), list.end(), h);
 }
@@ -83,7 +95,7 @@ static String readScalar(Stream &s) {
   }
 }
 
-static bool parseHashArray(Stream &s, const char* field, std::vector<KeyHash> &out) {
+static bool parseHashArray(Stream &s, const char* field, KeyList &out, bool &truncated) {
   if (readNonWs(s) != '[') return false;
   if (peekNonWs(s) == ']') { s.read(); return true; }
 
@@ -91,7 +103,10 @@ static bool parseHashArray(Stream &s, const char* field, std::vector<KeyHash> &o
   for (;;) {
     if (deserializeJson(item, s)) return false;
     KeyHash h;
-    if ((item["access_enabled"] | false) && parseHexHash(item[field] | "", h)) out.push_back(h);
+    if ((item["access_enabled"] | false) && parseHexHash(item[field] | "", h)) {
+      if (!truncated && KEYS_HEAP_OK()) out.push_back(h);
+      else truncated = true;  // keep reading so "ota" further down is still seen
+    }
     int c = readNonWs(s);
     if (c == ']') return true;
     if (c != ',') return false;
@@ -99,8 +114,9 @@ static bool parseHashArray(Stream &s, const char* field, std::vector<KeyHash> &o
 }
 
 struct SyncData {
-  std::vector<KeyHash> pins;
-  std::vector<KeyHash> tags;
+  KeyList pins;
+  KeyList tags;
+  bool truncated = false;  // ran low on heap: key lists incomplete, don't apply them
   long version;
   uint32_t unlockMs;
   String otaVersion, otaUrl, otaSha256;
@@ -117,9 +133,9 @@ static bool parseSync(Stream &s, SyncData &out) {
 
     int c = peekNonWs(s);
     if (key == "entries") {
-      if (!parseHashArray(s, "pin_hash", out.pins)) return false;
+      if (!parseHashArray(s, "pin_hash", out.pins, out.truncated)) return false;
     } else if (key == "tags") {
-      if (!parseHashArray(s, "hash", out.tags)) return false;
+      if (!parseHashArray(s, "hash", out.tags, out.truncated)) return false;
     } else if (c == '{' || c == '[') {
       JsonDocument doc;  // small: "ota" / "device"
       if (deserializeJson(doc, s)) return false;
@@ -141,7 +157,7 @@ static bool parseSync(Stream &s, SyncData &out) {
   }
 }
 
-static void finalizeKeys(std::vector<KeyHash> &v) {
+static void finalizeKeys(KeyList &v) {
   std::sort(v.begin(), v.end());
   v.erase(std::unique(v.begin(), v.end()), v.end());
   v.shrink_to_fit();

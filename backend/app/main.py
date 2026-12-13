@@ -721,7 +721,10 @@ def ui_scan_discard(request: Request, scan_id: int):
 
 # ---------- emulate ESP32 ----------
 
-@router.post("/device_logs")
+# On the app, not `router`: `router` is included near the top of this file, before this
+# line runs, and FastAPI copies routes at include time -- so this endpoint 404'd and every
+# device log (BOOT LOOP, SYNC PARSE FAILED, ...) was silently dropped.
+@app.post("/device_logs")
 async def device_log(
     request: Request,
     x_device_secret: str = Header(None)
@@ -732,6 +735,6 @@ async def device_log(
     body = await request.json()
     msg = body.get("msg", "")
 
-    print(f"[ESP LOG] {msg}")
+    print(f"[ESP LOG] {msg}", flush=True)
 
     return {"ok": True}
