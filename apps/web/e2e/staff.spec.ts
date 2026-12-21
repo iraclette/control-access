@@ -30,6 +30,28 @@ test.describe("staff console", () => {
       await admin.from("flats").update({ status: flat.status }).eq("id", flat.id);
     });
 
+    test("a flat layout uploads and can be shared with same-type flats", async ({ page }) => {
+      const { id: projectId, buildingId } = await projectBySlug("gori-residence-2");
+      const { data: before } = await admin.from("flats").select("id, number, rooms, area_m2, plan_image").eq("building_id", buildingId);
+      const flat = before!.find((f) => f.number === "3")!;
+      const sameType = before!.filter((f) => f.id !== flat.id && f.rooms === flat.rooms && Number(f.area_m2) === Number(flat.area_m2));
+      expect(sameType.length, "seed has another flat shaped like flat 3").toBeGreaterThan(0);
+
+      await page.goto(`/en/staff/flats?project=${projectId}`);
+      const card = page.locator("li", { has: page.locator("p.font-semibold", { hasText: /^Flat 3$/ }) });
+      page.once("dialog", (d) => d.accept());
+      await card.locator('input[type="file"]').setInputFiles("public/demo/gori-residence-2-side.svg");
+      await expect(card.getByRole("img", { name: "Layout" })).toBeVisible();
+
+      const { data: after } = await admin.from("flats").select("id, plan_image").in("id", [flat.id, ...sameType.map((f) => f.id)]);
+      const path = after!.find((f) => f.id === flat.id)!.plan_image;
+      expect(path).toMatch(/^plans\/.+\.svg$/);
+      await expect.poll(async () => (await admin.from("flats").select("plan_image").in("id", sameType.map((f) => f.id))).data?.every((f) => f.plan_image === path)).toBe(true);
+
+      for (const f of before!) await admin.from("flats").update({ plan_image: f.plan_image }).eq("id", f.id);
+      await admin.storage.from("site").remove([path]);
+    });
+
     test("the region editor draws, pastes and adjusts regions", async ({ page }) => {
       const { buildingId } = await projectBySlug("gori-residence-2");
       const { data: view } = await admin.from("views").select("id").eq("building_id", buildingId).eq("kind", "front").single();

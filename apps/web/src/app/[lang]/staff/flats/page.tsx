@@ -7,7 +7,9 @@ import AddFlats, { type StaffBuilding } from "@/components/staff/AddFlats";
 import { useProjects } from "@/components/staff/useProjects";
 import { useI18n } from "@/i18n/client";
 import { fmt, formatArea, formatUsd, pick } from "@/i18n/format";
-import { getStaffClient } from "@/lib/staffClient";
+import { getStaffClient, uploadSiteImage } from "@/lib/staffClient";
+import { prepareImage } from "@/lib/resizeImage";
+import { imageUrl } from "@/lib/supabase";
 import type { FlatStatus } from "@/lib/site";
 
 type StaffFlat = {
@@ -20,9 +22,10 @@ type StaffFlat = {
   price_per_m2_usd: number | null;
   status: FlatStatus;
   published: boolean;
+  plan_image: string | null;
 };
 
-type SaveState = "saving" | "saved" | "error";
+type SaveState = "saving" | "saved" | "error" | "uploading";
 
 export default function StaffFlatsPage() {
   return (
@@ -58,7 +61,7 @@ function FlatsEditor() {
       supabase.from("buildings").select("id, name, floors").eq("project_id", projectId).order("sort_order"),
       supabase
         .from("flats")
-        .select("id, building_id, number, floor, rooms, area_m2, price_per_m2_usd, status, published, buildings!inner(project_id)")
+        .select("id, building_id, number, floor, rooms, area_m2, price_per_m2_usd, status, published, plan_image, buildings!inner(project_id)")
         .eq("buildings.project_id", projectId),
     ]);
     const rows = ((f.data ?? []) as unknown as StaffFlat[]).map((x) => ({ ...x, area_m2: Number(x.area_m2) }));
@@ -107,6 +110,24 @@ function FlatsEditor() {
     setState((s) => ({ ...s, [id]: error ? "error" : "saved" }));
   }
 
+  // Flats of one type share a layout, so after an upload offer it to the others with the same rooms and area.
+  async function uploadLayout(flat: StaffFlat, file: File) {
+    setState((s) => ({ ...s, [flat.id]: "uploading" }));
+    let path: string;
+    try {
+      path = await uploadSiteImage((await prepareImage(file)).file, "plans");
+    } catch {
+      return setState((s) => ({ ...s, [flat.id]: "error" }));
+    }
+    await update(flat.id, { plan_image: path });
+    const same = (flats ?? []).filter((f) => f.id !== flat.id && f.rooms === flat.rooms && f.area_m2 === flat.area_m2);
+    if (!same.length || !confirm(fmt(dict.staff.flats.layoutSame, { n: same.length, rooms: flat.rooms, area: formatArea(flat.area_m2, lang) }))) return;
+    const ids = same.map((f) => f.id);
+    setFlats((list) => list?.map((f) => (ids.includes(f.id) ? { ...f, plan_image: path } : f)) ?? null);
+    const { error } = await supabase.from("flats").update({ plan_image: path }).in("id", ids);
+    setState((s) => ({ ...s, ...Object.fromEntries(ids.map((id) => [id, error ? "error" : "saved"])) }));
+  }
+
   async function saveProjectRate() {
     if (!project) return;
     const value = rateDraft.trim() === "" ? null : Number(rateDraft);
@@ -119,7 +140,7 @@ function FlatsEditor() {
 
   const shown = (flats ?? []).filter((f) => !query.trim() || f.number.includes(query.trim()));
   const badge = (s: SaveState | undefined) =>
-    s === "saving" ? dict.staff.common.saving : s === "saved" ? dict.staff.common.saved : s === "error" ? dict.staff.common.saveFailed : "";
+    s === "uploading" ? dict.staff.common.uploading : s === "saving" ? dict.staff.common.saving : s === "saved" ? dict.staff.common.saved : s === "error" ? dict.staff.common.saveFailed : "";
 
   return (
     <div className="space-y-5">
@@ -216,6 +237,33 @@ function FlatsEditor() {
                       <input type="checkbox" checked={f.published} onChange={(e) => update(f.id, { published: e.target.checked })} className="accent-[var(--accent)]" />
                       {dict.staff.flats.visible}
                     </label>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    {f.plan_image ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- staff thumbnail, may be a storage path or a bundled file
+                      <img src={imageUrl(f.plan_image) ?? ""} alt={dict.staff.flats.layout} className="h-12 w-12 rounded border border-line bg-white object-contain" />
+                    ) : (
+                      <span className="text-muted">{dict.staff.flats.layoutNone}</span>
+                    )}
+                    <label className="cursor-pointer text-accent hover:underline">
+                      {f.plan_image ? dict.staff.flats.layoutReplace : dict.staff.flats.layoutUpload}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        disabled={state[f.id] === "uploading"}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (file) uploadLayout(f, file);
+                        }}
+                      />
+                    </label>
+                    {f.plan_image && (
+                      <button type="button" onClick={() => update(f.id, { plan_image: null })} className="ml-auto text-red-600 hover:underline">
+                        {dict.staff.flats.layoutRemove}
+                      </button>
+                    )}
                   </div>
                   <div className="flex items-baseline justify-between gap-2 border-t border-line pt-2 text-sm">
                     <span className="font-medium text-brand">{rate != null ? formatUsd(Math.round(rate * f.area_m2), lang) : "—"}</span>

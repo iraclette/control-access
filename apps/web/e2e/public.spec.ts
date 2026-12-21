@@ -38,6 +38,34 @@ test.describe("public website", () => {
     await expect(page.getByRole("heading", { level: 1, name: /^Flat \d+$/ })).toBeVisible();
   });
 
+  test("with floor plans, the facade picks a floor and the plan picks a flat", async ({ page }) => {
+    await page.goto("/en/projects/gldanula-residence");
+    const floors = page.locator('a.hotspot[href^="#floor-"]');
+    await expect(floors).toHaveCount(9); // floors 2–10 over the shops
+    await expect(floors.first()).toHaveAttribute("aria-label", /^Floor \d+: \d+ of \d+ flats available$/);
+
+    await page.locator('a[href="#floor-5"]').hover();
+    await expect(page.locator("aside").getByRole("heading", { name: "Floor 5" })).toBeVisible();
+    await page.locator('a[href="#floor-5"]').click();
+
+    // Floor 5's plan: flats 50–66, each a link with its number on the plan.
+    const flats = page.locator('a.hotspot[href^="/flats/"]');
+    await expect(flats).toHaveCount(17);
+    await expect(flats.first()).toHaveAttribute("aria-label", /, floor 5, /);
+    await page.getByRole("button", { name: "Floor above" }).click();
+    await expect(page.getByText("Floor 6", { exact: true })).toBeVisible();
+    await expect(flats.first()).toHaveAttribute("aria-label", /, floor 6, /);
+
+    await flats.first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/flats\/[0-9a-f-]{36}$/);
+
+    // The flat page opens straight on its floor plan.
+    await expect(page.getByRole("button", { name: /Building/ })).toBeVisible();
+    await page.getByRole("button", { name: /Building/ }).click();
+    await expect(floors).toHaveCount(9);
+  });
+
   test("filters narrow the flat list through the URL", async ({ page }) => {
     await page.goto("/en/flats?rooms=4&project=varketili-residence");
     const cards = page.locator('a[href^="/flats/"]');
@@ -48,6 +76,18 @@ test.describe("public website", () => {
       await expect(cards.nth(i)).toContainText("Available");
     }
     await expect(page.getByText(`${n} flats found`)).toBeVisible();
+  });
+
+  test("long flat lists come in pages that keep the filters", async ({ page }) => {
+    await page.goto("/en/flats?available=0");
+    const cards = page.locator('a[href^="/flats/"]');
+    await expect(cards).toHaveCount(24);
+    const pager = page.getByRole("navigation", { name: "Pages" });
+    await expect(pager).toContainText("Page 1 of");
+    await pager.getByRole("link", { name: /Next/ }).click();
+    await expect(page).toHaveURL(/\/flats\?available=0&page=2$/);
+    await expect(pager).toContainText("Page 2 of");
+    await expect(pager.getByRole("link", { name: /Previous/ })).toBeVisible();
   });
 
   test("the contact form saves a lead", async ({ page }) => {

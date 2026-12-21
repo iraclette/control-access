@@ -4,7 +4,7 @@ import FlatCard from "@/components/FlatCard";
 import { getDictionary, getLocale } from "@/i18n/server";
 import { fmt, pick } from "@/i18n/format";
 import { fetchAllFlats, fetchProjects } from "@/lib/site";
-import { applyFilters, one, type Search } from "@/lib/flatFilters";
+import { applyFilters, one, pageHref, paginate, type Search } from "@/lib/flatFilters";
 import { languageAlternates } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,7 +16,9 @@ export default async function FlatsPage({ searchParams }: PageProps<"/[lang]/fla
   const q = (await searchParams) as Search;
   const [lang, dict, projects, flats] = await Promise.all([getLocale(), getDictionary(), fetchProjects(), fetchAllFlats()]);
   const { result, onlyAvailable } = applyFilters(flats, q);
+  const { items: shown, page, pages } = paginate(result, q);
   const field = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm";
+  const pageLink = "rounded-lg border border-line bg-surface px-4 py-2 font-medium hover:bg-surface-2";
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -100,10 +102,32 @@ export default async function FlatsPage({ searchParams }: PageProps<"/[lang]/fla
         <p className="mt-4">{dict.filters.none}</p>
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {result.map((f) => (
+          {shown.map((f) => (
             <FlatCard key={f.id} flat={f} dict={dict} lang={lang} />
           ))}
         </div>
+      )}
+
+      {pages > 1 && (
+        <nav aria-label={dict.filters.pages} className="mt-8 flex items-center justify-between gap-4 text-sm">
+          {page > 1 ? (
+            <Link href={pageHref(q, page - 1)} rel="prev" className={pageLink}>
+              ← {dict.filters.prev}
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-muted">
+            {fmt(dict.filters.pageOf, { page, pages })}
+          </span>
+          {page < pages ? (
+            <Link href={pageHref(q, page + 1)} rel="next" className={pageLink}>
+              {dict.filters.next} →
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
       )}
     </div>
   );

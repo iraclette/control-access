@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmt, formatUsd, pick } from "@/i18n/format";
+import { fmt, formatArea, formatUsd, pick } from "@/i18n/format";
 import en from "@/i18n/dictionaries/en";
 import ka from "@/i18n/dictionaries/ka";
 import ru from "@/i18n/dictionaries/ru";
@@ -23,6 +23,17 @@ describe("translatable text", () => {
       expect(formatUsd(94300, lang)).toContain("$");
       expect(formatUsd(94300, lang)).not.toContain("US");
     }
+  });
+
+  // Same output as Node's own "ka-GE", without needing Georgian data in the browser.
+  it("writes Georgian numbers the Georgian way", () => {
+    const nbsp = " ";
+    expect(formatUsd(47664, "ka")).toBe(`47${nbsp}664${nbsp}$`);
+    expect(formatUsd(9999, "ka")).toBe(`9999${nbsp}$`);
+    expect(formatArea(85.6, "ka")).toBe(`85,6${nbsp}m²`);
+    expect(formatArea(1285.6, "ka")).toBe(`1285,6${nbsp}m²`);
+    expect(formatArea(12345.6, "ka")).toBe(`12${nbsp}345,6${nbsp}m²`);
+    expect(formatArea(85.6, "en")).toBe(`85.6${nbsp}m²`);
   });
 });
 

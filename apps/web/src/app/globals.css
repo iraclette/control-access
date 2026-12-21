@@ -119,6 +119,20 @@ body {
   fill: color-mix(in srgb, var(--reserved) 28%, transparent);
 }
 
+/* Flat numbers on floor plans: status shown by colour and, for sold, a strike-through. */
+.plan-number {
+  background: var(--available);
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+.plan-number[data-status="reserved"] {
+  background: var(--reserved);
+}
+.plan-number[data-status="sold"] {
+  background: var(--sold);
+  text-decoration: line-through;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hotspot polygon {
     transition: none;

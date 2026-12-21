@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters } from "@/lib/flatFilters";
+import { applyFilters, pageHref, paginate } from "@/lib/flatFilters";
 import type { FlatListing } from "@/lib/site";
 
 const flat = (n: number, over: Partial<FlatListing> = {}): FlatListing => ({
@@ -55,5 +55,24 @@ describe("flat filters", () => {
     expect(ids({ sort: "price_desc" })).toEqual(["f4", "f2", "f1"]);
     expect(ids({ sort: "area" })).toEqual(["f1", "f2", "f4"]);
     expect(ids({ sort: "floor" })).toEqual(["f1", "f2", "f4"]);
+  });
+});
+
+describe("pages", () => {
+  const items = Array.from({ length: 50 }, (_, i) => i);
+
+  it("splits results into pages and clamps bad page numbers", () => {
+    expect(paginate(items, {}, 24)).toMatchObject({ page: 1, pages: 3, items: items.slice(0, 24) });
+    expect(paginate(items, { page: "3" }, 24).items).toEqual([48, 49]);
+    expect(paginate(items, { page: "99" }, 24).page).toBe(3);
+    expect(paginate(items, { page: "-1" }, 24).page).toBe(1);
+    expect(paginate(items, { page: "abc" }, 24).page).toBe(1);
+    expect(paginate([], {}, 24)).toMatchObject({ page: 1, pages: 1, items: [] });
+  });
+
+  it("keeps the filters when moving between pages", () => {
+    expect(pageHref({ rooms: "2", available: ["0", "1"], page: "2" }, 3)).toBe("/flats?rooms=2&available=0&available=1&page=3");
+    expect(pageHref({ rooms: "2", page: "2" }, 1)).toBe("/flats?rooms=2");
+    expect(pageHref({}, 1)).toBe("/flats");
   });
 });

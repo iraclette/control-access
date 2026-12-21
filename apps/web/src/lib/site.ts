@@ -47,6 +47,8 @@ export type BuildingView = {
   image_path: string;
   image_width: number;
   image_height: number;
+  // Set on floor plans only: the floor the plan shows.
+  floor: number | null;
   sort_order: number;
 };
 
@@ -100,7 +102,7 @@ export const fetchProject = cache(async (slug: string) => {
     supabase.from("flats").select(FLAT_COLUMNS).in("building_id", buildingIds).order("floor").order("number"),
     supabase
       .from("views")
-      .select("id, building_id, kind, label, image_path, image_width, image_height, sort_order")
+      .select("id, building_id, kind, label, image_path, image_width, image_height, floor, sort_order")
       .in("building_id", buildingIds)
       .order("sort_order"),
     supabase

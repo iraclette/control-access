@@ -37,7 +37,7 @@ function Views() {
   const supabase = getStaffClient();
   const { projects, project, select } = useProjects();
   const [buildings, setBuildings] = useState<Building[] | null>(null);
-  const [adding, setAdding] = useState<{ building: string; kind: Kind; file: File | null }>({ building: "", kind: "front", file: null });
+  const [adding, setAdding] = useState<{ building: string; kind: Kind; floor: string; file: File | null }>({ building: "", kind: "front", floor: "", file: null });
   const [status, setStatus] = useState<"" | "uploading" | "error">("");
 
   async function load(projectId: string) {
@@ -61,6 +61,9 @@ function Views() {
   async function add(event: React.FormEvent) {
     event.preventDefault();
     if (!adding.file || !adding.building || !project) return;
+    // A floor plan shows one floor: the site opens it when visitors pick that floor.
+    const floor = adding.kind === "floor_plan" ? Number(adding.floor) : null;
+    if (floor !== null && !Number.isInteger(floor)) return;
     setStatus("uploading");
     try {
       const prepared = await prepareImage(adding.file);
@@ -70,7 +73,11 @@ function Views() {
         building_id: adding.building,
         kind: adding.kind,
         // The label defaults to the type's name in every language; staff can rename later.
-        label: { ka: ka.staff.views.kinds[adding.kind], en: en.staff.views.kinds[adding.kind], ru: ru.staff.views.kinds[adding.kind] },
+        label:
+          floor !== null
+            ? { ka: `${floor} სართული`, en: `Floor ${floor}`, ru: `${floor} этаж` }
+            : { ka: ka.staff.views.kinds[adding.kind], en: en.staff.views.kinds[adding.kind], ru: ru.staff.views.kinds[adding.kind] },
+        floor,
         image_path: path,
         image_width: prepared.width,
         image_height: prepared.height,
@@ -118,6 +125,19 @@ function Views() {
             {KINDS.map((k) => <option key={k} value={k}>{dict.staff.views.kinds[k]}</option>)}
           </select>
         </label>
+        {adding.kind === "floor_plan" && (
+          <label className="space-y-1 text-sm">
+            <span className="block text-muted">{dict.staff.views.floor}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              required
+              value={adding.floor}
+              onChange={(e) => setAdding({ ...adding, floor: e.target.value })}
+              className={`${field} w-24`}
+            />
+          </label>
+        )}
         <label className="space-y-1 text-sm">
           <span className="block text-muted">{dict.staff.views.file}</span>
           <input type="file" accept="image/*" required onChange={(e) => setAdding({ ...adding, file: e.target.files?.[0] ?? null })} className="text-sm" />

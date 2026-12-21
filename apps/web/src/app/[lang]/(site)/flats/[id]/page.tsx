@@ -79,6 +79,18 @@ export default async function FlatPage({ params }: PageProps<"/[lang]/flats/[id]
           {flat.status === "sold" && <p className="text-muted">{dict.flat.soldNote}</p>}
           {flat.status === "reserved" && <p className="text-muted">{dict.flat.reservedNote}</p>}
 
+          {flat.plan_image && (
+            <section>
+              <h2 className="mb-3 text-xl font-semibold">{dict.flat.plan}</h2>
+              {/* eslint-disable-next-line @next/next/no-img-element -- staff-uploaded image of unknown size */}
+              <img
+                src={imageUrl(flat.plan_image) ?? ""}
+                alt={`${dict.flat.plan}: ${title}`}
+                className="max-h-[32rem] w-full rounded-xl border border-line bg-surface-2 object-contain"
+              />
+            </section>
+          )}
+
           {views.length > 0 && (
             <section>
               <h2 className="mb-3 text-xl font-semibold">{dict.flat.onBuilding}</h2>

@@ -11,7 +11,7 @@ import type { FlatStatus } from "@/lib/site";
 
 type Point = [number, number];
 type EditorFlat = { id: string; number: string; floor: number; status: FlatStatus };
-type ViewRow = { id: string; building_id: string; label: Localized; kind: string; image_path: string; image_width: number; image_height: number };
+type ViewRow = { id: string; building_id: string; label: Localized; kind: string; image_path: string; image_width: number; image_height: number; floor: number | null };
 type Drag = { kind: "vertex"; index: number } | { kind: "shape"; start: Point; original: Point[] };
 
 const CLOSE_RADIUS_PX = 12;
@@ -41,7 +41,7 @@ export default function HotspotEditor({ viewId }: { viewId: string }) {
     (async () => {
       const { data: v } = await supabase
         .from("views")
-        .select("id, building_id, label, kind, image_path, image_width, image_height")
+        .select("id, building_id, label, kind, image_path, image_width, image_height, floor")
         .eq("id", viewId)
         .single();
       if (!v) return;
@@ -49,7 +49,8 @@ export default function HotspotEditor({ viewId }: { viewId: string }) {
         supabase.from("flats").select("id, number, floor, status").eq("building_id", v.building_id),
         supabase.from("hotspots").select("flat_id, points").eq("view_id", viewId),
       ]);
-      const list = (f.data ?? []) as EditorFlat[];
+      // A floor plan only holds its own floor's flats.
+      const list = ((f.data ?? []) as EditorFlat[]).filter((fl) => v.kind !== "floor_plan" || v.floor == null || fl.floor === v.floor);
       list.sort((a, b) => b.floor - a.floor || a.number.localeCompare(b.number, undefined, { numeric: true }));
       setView(v as ViewRow);
       setFlats(list);

@@ -1,24 +1,36 @@
 // Generates the demo content: placeholder facade drawings (public/demo/*.svg) and
 // supabase/seed.sql with matching projects, flats and hotspot polygons.
-// The project list is the company's real one; every flat, price and drawing is fake.
+// The project list is the company's real one; every flat and price is fake. Projects with
+// `renders` use the architect's real renders (public/projects/<dir>/) instead of drawings,
+// with hotspots traced on the real facade; their flats are still placeholders.
 //
 //   node scripts/gen-demo.mjs        (then `supabase db reset` to load it)
+//   node scripts/gen-demo.mjs --prod (writes supabase/prod/gldanula.sql: real data only)
+//
+// --prod keeps only the projects with real material (Gldanula) and drops everything made
+// up: every flat starts "available" (staff set real statuses from the console), no price
+// or completion date until the company gives them, no progress updates, no demo text.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+
+const PROD = process.argv.includes("--prod");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = join(here, "..");
 const demoDir = join(webRoot, "public", "demo");
-const seedFile = join(webRoot, "..", "..", "supabase", "seed.sql");
+const seedFile = PROD
+  ? join(webRoot, "..", "..", "supabase", "prod", "gldanula.sql")
+  : join(webRoot, "..", "..", "supabase", "seed.sql");
 
 // Deterministic so regenerating doesn't reshuffle statuses between runs.
 let seed = 22;
 const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
 let idCounter = 0;
-const uuid = () => `00000000-0000-4000-8000-${(++idCounter).toString(16).padStart(12, "0")}`;
+const uuid = () => (PROD ? randomUUID() : `00000000-0000-4000-8000-${(++idCounter).toString(16).padStart(12, "0")}`);
 
 const W = 1600;
 const H = 1000;
@@ -72,10 +84,11 @@ const projects = [
     status: "under_construction",
     completion: "2028-06-30",
     rate: 760,
-    floors: 11,
+    floors: 10, // shops on floor 1, flats on 2–10
     sold: 0.2,
     reserved: 0.07,
     palette: { wall: "#e6ddd0", trim: "#8a6f52", glass: "#7a97ad" },
+    renders: gldanulaRenders(),
   },
 ];
 
@@ -86,6 +99,86 @@ const layouts = [
   { suffix: 3, rooms: 1, area: 42, face: "side", slot: 0 },
   { suffix: 4, rooms: 4, area: 112, face: "side", slot: 1 },
 ];
+
+// Gldanula: real renders (2600x1463, from "რენდერები გლდანი.pdf", Oct 2026) and real floor
+// plans ("მეორე კორექტირება გეგმები.pdf", Archicad, Dec 2026, pages 3–11 = floors 2–10).
+// Floor 1 is shops; floors 2–10 hold flats 1–144 on both sides of a central corridor.
+// The front render is a straight elevation of the plan's SOUTH row (the row with a flat in
+// the axis 1–2 bay and the 84.7 m² corner flat): its pilasters are the structural axes
+// 1–11 (5.70, 6.60 ×7, 7.50, 2.00 m), one flat per bay. The back row has no render, so
+// those flats get no region. Each side comes in two versions: on some floors the first
+// three flats are merged into two bigger ones. Flats are numbered back row left→right,
+// then front row right→left. Poster renders (Nov–Dec 2026) exist for some sizes only; the
+// same-size posters (51.9 a/b/c, 51.7 a/b) are spread over the matching flats as a guess.
+// The 82.9 and 50.5 m² posters were an older revision and no longer match any flat.
+function gldanulaRenders() {
+  const W = 2600;
+  const H = 1463;
+  // Openings between the front pilasters, one per axis bay (1–2 … 10–11).
+  const bays = [[345, 505], [548, 708], [753, 905], [950, 1112], [1155, 1313], [1355, 1522], [1565, 1720], [1763, 1928], [1972, 2137], [2180, 2275]];
+  const axis2 = (bays[0][1] + bays[1][0]) / 2;
+  const axis3 = (bays[1][1] + bays[2][0]) / 2;
+  const merged = axis2 + (3.81 / 6.6) * (axis3 - axis2); // wall between the merged 72.9 and 75.8 m² flats
+  const firstFloorSlab = 1142; // slab under floor 2 (top of the shops)
+  const floorH = 98;
+  const plan = (name) => (name ? `/projects/gldanula/plan-${name}.webp` : null);
+  const f = (area, poster, x0, x1) => ({ area, rooms: area >= 70 ? 3 : 2, plan: plan(poster), x0, x1 }); // Georgian room count
+  const bay = (i, poster, area) => f(area, poster, bays[i][0], bays[i][1]);
+  const back = {
+    full: [f(52.1), f(51.8), f(51.1), f(51.9, "51-9-a"), f(51.9, "51-9-b"), f(51.9, "51-9-c"), f(52.3), f(50.2, "50-2")],
+    merged: [f(77.1, "77-1"), f(78.2, "78"), f(51.9, "51-9-a"), f(51.9, "51-9-b"), f(51.9, "51-9-c"), f(52.3), f(50.2, "50-2")],
+  };
+  const tail = [bay(3, "51-7-a", 51.7), bay(4, "51-9-a", 51.9), bay(5, null, 52.3), bay(6, "51-7-b", 51.7), bay(7, "51-7-a", 51.7), f(84.7, "84-7", bays[8][0], bays[9][1])];
+  const front = {
+    full: [bay(0, null, 46.2), bay(1, "50-8", 50.8), bay(2, null, 51.2), ...tail],
+    merged: [f(72.9, null, bays[0][0], merged - 3), f(75.8, null, merged + 3, bays[2][1]), ...tail],
+  };
+  const layout = { 2: ["merged", "merged"], 3: ["full", "full"], 4: ["full", "full"], 5: ["full", "full"], 6: ["full", "merged"], 7: ["merged", "full"], 8: ["merged", "merged"], 9: ["merged", "merged"], 10: ["full", "merged"] };
+  // Floors 9–10 draw the merged front flats a touch differently.
+  const areaFix = { 9: [72.7, 75.9], 10: [72.7, 75.9] };
+  const floorPlan = [];
+  let number = 1;
+  for (let floor = 2; floor <= 10; floor++) {
+    const [b, fr] = layout[floor];
+    const flats = [];
+    for (const l of back[b]) flats.push({ ...l, x0: undefined, x1: undefined, number: number++ });
+    const row = front[fr].map((l) => ({ ...l }));
+    if (fr === "merged" && areaFix[floor]) [row[0].area, row[1].area] = areaFix[floor];
+    for (const l of row.reverse()) flats.push({ ...l, number: number++ });
+    floorPlan.push({ floor, flats });
+  }
+  const region = (floor, flat) => {
+    const y1 = firstFloorSlab - (floor - 2) * floorH - 4;
+    const y0 = firstFloorSlab - (floor - 1) * floorH + 4;
+    return [[flat.x0, y0], [flat.x1, y0], [flat.x1, y1], [flat.x0, y1]].map(([x, y]) => [round(x / W), round(y / H)]);
+  };
+  return {
+    cover: "/projects/gldanula/corner-right.webp",
+    views: [
+      { kind: "front", label: { ka: "წინა ფასადი", en: "Front", ru: "Фасад" }, image: "/projects/gldanula/front.webp", width: W, height: H, hotspots: true },
+      { kind: "side", label: { ka: "ხედი მარჯვნიდან", en: "From the right", ru: "Вид справа" }, image: "/projects/gldanula/corner-right.webp", width: W, height: H },
+      { kind: "side", label: { ka: "ხედი მარცხნიდან", en: "From the left", ru: "Вид слева" }, image: "/projects/gldanula/corner-left.webp", width: W, height: H },
+    ],
+    floorPlan,
+    region,
+    floorPlans: gldanulaFloorPlans(),
+  };
+}
+
+// One plan image per floor, cropped from the architect's PDF (pages 3–11) at 200 dpi, with
+// each flat's outline found from its party walls (scripts/data/gldanula-floor-plans.json:
+// floor -> [{ number, area, row, points }]). Rebuilt by the extraction script kept with
+// the PDF; the image crop and the points share one frame.
+function gldanulaFloorPlans() {
+  const regions = JSON.parse(readFileSync(join(here, "data", "gldanula-floor-plans.json"), "utf8"));
+  return Object.entries(regions).map(([floor, flats]) => ({
+    floor: Number(floor),
+    image: `/projects/gldanula/floor-${floor}.webp`,
+    width: 2511,
+    height: 794,
+    flats: Object.fromEntries(flats.map((f) => [String(f.number), f.points])),
+  }));
+}
 
 const svgHeader = (title) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${title}">
@@ -216,33 +309,56 @@ const addMonths = (iso, m) => {
   return d.toISOString().slice(0, 10);
 };
 
+const projectSummary = (p) => ({
+  ka: `${p.floors}-სართულიანი საცხოვრებელი კორპუსი, ${p.district.ka}.`,
+  en: `A ${p.floors}-storey residential building in ${p.district.en}.`,
+  ru: `${p.floors}-этажный жилой дом, ${p.district.ru}.`,
+});
+const projectDescription = {
+  ka: "სადემონსტრაციო ტექსტი. ბინები, ფასები და გამოსახულებები შემთხვევითია და ცვლის რეალურ მონაცემებს, სანამ ისინი დაემატება.",
+  en: "Demo text. Flats, prices and images are placeholders until the real data is added.",
+  ru: "Демонстрационный текст. Квартиры, цены и изображения временные, до добавления реальных данных.",
+};
+
+function pushProgress(p, pi, projectId) {
+  if (p.status !== "under_construction") return;
+  for (const t of progressTemplates) {
+    sql.push(
+      `insert into site.progress_updates (project_id, happened_on, title, body) values (${q(projectId)}, ${q(addMonths(null, t.months - pi))}, ${j(t.title)}, ${j(t.body)});`,
+    );
+  }
+}
+
 mkdirSync(demoDir, { recursive: true });
-const sql = [
-  "-- Generated by apps/web/scripts/gen-demo.mjs. Real project list, FAKE flats/prices/drawings.",
+mkdirSync(dirname(seedFile), { recursive: true });
+const sql = PROD
+  ? [
+      "-- Generated by `node apps/web/scripts/gen-demo.mjs --prod`. REAL data only: Gldanula's flats,",
+      "-- renders, floor plans and regions from the architect's files. Every flat starts available;",
+      "-- prices, completion date and statuses are set by staff in the console.",
+      "-- Run ONCE against production after the site migrations; refuses to run twice.",
+      "begin;",
+      "do $$ begin if exists (select 1 from site.projects where slug = 'gldanula-residence') then raise exception 'gldanula-residence already exists'; end if; end $$;",
+      "",
+    ]
+  : [
+  "-- Generated by apps/web/scripts/gen-demo.mjs. Real project list, FAKE flats/prices (drawings fake except projects with real renders).",
   "-- Loaded by `supabase db reset` (local only). Never run against production.",
   "",
 ];
 
 projects.forEach((p, pi) => {
+  if (PROD && !p.renders) return;
   const projectId = uuid();
   const buildingId = uuid();
+  if (p.renders) return renderedProject(p, pi, projectId, buildingId);
   const front = frontView(p);
   const side = sideView(p);
   writeFileSync(join(demoDir, `${p.slug}-front.svg`), front.svg);
   writeFileSync(join(demoDir, `${p.slug}-side.svg`), side.svg);
 
-  const summary = {
-    ka: `${p.floors}-სართულიანი საცხოვრებელი კორპუსი, ${p.district.ka}.`,
-    en: `A ${p.floors}-storey residential building in ${p.district.en}.`,
-    ru: `${p.floors}-этажный жилой дом, ${p.district.ru}.`,
-  };
-  const description = {
-    ka: "სადემონსტრაციო ტექსტი. ბინები, ფასები და გამოსახულებები შემთხვევითია და ცვლის რეალურ მონაცემებს, სანამ ისინი დაემატება.",
-    en: "Demo text. Flats, prices and images are placeholders until the real data is added.",
-    ru: "Демонстрационный текст. Квартиры, цены и изображения временные, до добавления реальных данных.",
-  };
   sql.push(
-    `insert into site.projects (id, slug, name, city, district, address, summary, description, status, completion_date, price_per_m2_usd, cover_image, sort_order, published) values (${q(projectId)}, ${q(p.slug)}, ${j(p.name)}, ${j(p.city)}, ${j(p.district)}, ${j({})}, ${j(summary)}, ${j(description)}, ${q(p.status)}, ${q(p.completion)}, ${p.rate}, ${q(`/demo/${p.slug}-front.svg`)}, ${pi}, true);`,
+    `insert into site.projects (id, slug, name, city, district, address, summary, description, status, completion_date, price_per_m2_usd, cover_image, sort_order, published) values (${q(projectId)}, ${q(p.slug)}, ${j(p.name)}, ${j(p.city)}, ${j(p.district)}, ${j({})}, ${j(projectSummary(p))}, ${j(projectDescription)}, ${q(p.status)}, ${q(p.completion)}, ${p.rate}, ${q(`/demo/${p.slug}-front.svg`)}, ${pi}, true);`,
     `insert into site.buildings (id, project_id, name, floors) values (${q(buildingId)}, ${q(projectId)}, ${j({ ka: "კორპუსი A", en: "Building A", ru: "Корпус A" })}, ${p.floors});`,
   );
 
@@ -274,15 +390,57 @@ projects.forEach((p, pi) => {
     }
   }
 
-  if (p.status === "under_construction") {
-    for (const t of progressTemplates) {
-      sql.push(
-        `insert into site.progress_updates (project_id, happened_on, title, body) values (${q(projectId)}, ${q(addMonths(null, t.months - pi))}, ${j(t.title)}, ${j(t.body)});`,
-      );
-    }
-  }
+  pushProgress(p, pi, projectId);
   sql.push("");
 });
 
+// A project with real renders: views from the images; flats with a traced facade region get a hotspot.
+function renderedProject(p, pi, projectId, buildingId) {
+  const r = p.renders;
+  const completion = PROD ? "null" : q(p.completion);
+  const rate = PROD ? "null" : p.rate;
+  sql.push(
+    `insert into site.projects (id, slug, name, city, district, address, summary, description, status, completion_date, price_per_m2_usd, cover_image, sort_order, published) values (${q(projectId)}, ${q(p.slug)}, ${j(p.name)}, ${j(p.city)}, ${j(p.district)}, ${j({})}, ${j(projectSummary(p))}, ${j(PROD ? {} : projectDescription)}, ${q(p.status)}, ${completion}, ${rate}, ${q(r.cover)}, ${pi}, true);`,
+    `insert into site.buildings (id, project_id, name, floors) values (${q(buildingId)}, ${q(projectId)}, ${j({ ka: "კორპუსი A", en: "Building A", ru: "Корпус A" })}, ${p.floors});`,
+  );
+  let hotspotView = null;
+  r.views.forEach((v, i) => {
+    const id = uuid();
+    if (v.hotspots) hotspotView = id;
+    sql.push(
+      `insert into site.views (id, building_id, kind, label, image_path, image_width, image_height, sort_order) values (${q(id)}, ${q(buildingId)}, ${q(v.kind)}, ${j(v.label)}, ${q(v.image)}, ${v.width}, ${v.height}, ${i});`,
+    );
+  });
+  // Floor plans: one view per floor; flats get their outline on it below.
+  const planViews = new Map();
+  (r.floorPlans ?? []).forEach((fp, i) => {
+    const id = uuid();
+    planViews.set(fp.floor, { id, flats: fp.flats });
+    const label = { ka: `${fp.floor} სართული`, en: `Floor ${fp.floor}`, ru: `${fp.floor} этаж` };
+    sql.push(
+      `insert into site.views (id, building_id, kind, label, image_path, image_width, image_height, floor, sort_order) values (${q(id)}, ${q(buildingId)}, 'floor_plan', ${j(label)}, ${q(fp.image)}, ${fp.width}, ${fp.height}, ${fp.floor}, ${100 + i});`,
+    );
+  });
+  // Real flat numbers, floors and sizes from the architect's plans.
+  for (const { floor: f, flats } of r.floorPlan) {
+    for (const l of flats) {
+      const flatId = uuid();
+      const x = rand();
+      const bias = (f / p.floors) * 0.25;
+      const status = PROD ? "available" : x < p.sold - bias + 0.12 ? "sold" : x < p.sold - bias + 0.12 + p.reserved ? "reserved" : "available";
+      const premium = !PROD && f >= p.floors - 1 ? 40 : 0;
+      sql.push(
+        `insert into site.flats (id, building_id, number, floor, rooms, area_m2, price_per_m2_usd, status, plan_image) values (${q(flatId)}, ${q(buildingId)}, ${q(String(l.number))}, ${f}, ${l.rooms}, ${l.area}, ${premium ? p.rate + premium : "null"}, ${q(status)}, ${l.plan ? q(l.plan) : "null"});`,
+      );
+      if (l.x0 != null) sql.push(`insert into site.hotspots (view_id, flat_id, points) values (${q(hotspotView)}, ${q(flatId)}, ${j(r.region(f, l))});`);
+      const plan = planViews.get(f)?.flats[String(l.number)];
+      if (plan) sql.push(`insert into site.hotspots (view_id, flat_id, points) values (${q(planViews.get(f).id)}, ${q(flatId)}, ${j(plan)});`);
+    }
+  }
+  if (!PROD) pushProgress(p, pi, projectId);
+  sql.push("");
+}
+
+if (PROD) sql.push("commit;", "");
 writeFileSync(seedFile, sql.join("\n"));
-console.log(`wrote ${projects.length * 2} drawings to public/demo and ${seedFile}`);
+console.log(`wrote ${projects.filter((p) => !p.renders).length * 2} drawings to public/demo and ${seedFile}`);

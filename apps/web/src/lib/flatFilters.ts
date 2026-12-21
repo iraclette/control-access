@@ -36,3 +36,24 @@ export function applyFilters(flats: FlatListing[], q: Search) {
   else result.sort(byPrice);
   return { result, onlyAvailable };
 }
+
+export const PAGE_SIZE = 24;
+
+// ?page= clamped to the pages that exist, so a stale link shows the last page instead of nothing.
+export function paginate<T>(items: T[], q: Search, size = PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const page = Math.min(pages, Math.max(1, Math.floor(num(one(q.page)) ?? 1)));
+  return { items: items.slice((page - 1) * size, page * size), page, pages };
+}
+
+// The same filters on another page. Submitting the form drops ?page=, so new filters start at page 1.
+export function pageHref(q: Search, page: number) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(q)) {
+    if (key === "page" || value == null) continue;
+    for (const v of [value].flat()) params.append(key, v);
+  }
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/flats?${query}` : "/flats";
+}

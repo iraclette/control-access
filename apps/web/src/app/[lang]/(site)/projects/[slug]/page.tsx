@@ -53,7 +53,9 @@ export default async function ProjectPage({ params }: PageProps<"/[lang]/project
 
       {views.length > 0 && (
         <section className="mb-12">
-          <h2 className="mb-4 text-xl font-semibold">{dict.project.explore}</h2>
+          <h2 className="mb-4 text-xl font-semibold">
+            {views.some((v) => v.kind === "floor_plan") ? dict.project.exploreFloors : dict.project.explore}
+          </h2>
           <BuildingExplorer
             views={views.map((v) => ({ ...v, image_path: imageUrl(v.image_path) ?? v.image_path }))}
             hotspots={hotspots}

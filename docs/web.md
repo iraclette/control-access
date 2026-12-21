@@ -26,8 +26,12 @@ npm run dev                    # http://localhost:3000
 
 `supabase/seed.sql` and the facade drawings in `apps/web/public/demo/` are generated
 together by `apps/web/scripts/gen-demo.mjs`, so every polygon lines up with its drawing.
-The project list is the company's real one (2 in Gori, Varketili, Gldanula); every flat,
-price and drawing is fake. Regenerate with `node scripts/gen-demo.mjs`, then
+The project list is the company's real one (2 in Gori, Varketili, Gldanula); every flat
+and price is fake. Gldanula uses the architect's real renders (`apps/web/public/projects/gldanula/`)
+with flat regions traced on the real front facade (9 floors over shops). Its three flat
+types (82.9 m², 50.5 m², 50.8 m², with 3D layouts shown on the flat page) are real; how they
+sit on each floor is a guess until the floor plans arrive. The other projects use generated
+drawings. Regenerate with `node scripts/gen-demo.mjs`, then
 `supabase db reset`. `NEXT_PUBLIC_DEMO=1` shows a "demo data" banner and keeps the site
 out of search engines.
 
@@ -80,10 +84,73 @@ Three layers, all runnable locally and in CI (`.github/workflows/web.yml`):
   used and nothing touches production. On failure the Playwright report is uploaded.
 - The firmware workflow (`firmware-release.yml`) is separate and still only runs on `main`.
 
-## Deploying (not done yet)
+## Deploying
 
-The site will get its own Render service, separate from the access-control backend. The
-production `site` schema migration is applied by hand after review.
+The site runs as its own Render web service, separate from the access-control backend
+(a website deploy never restarts the service the doors and elevators talk to). Its data
+lives in the `site` schema of the same Supabase project as access control ("Gori", to be
+renamed Developer22), so residents, flats and access can be joined later.
+
+### 1. Database (once, by hand, after review)
+
+```sh
+supabase login
+supabase link --project-ref fgaolpnfmnlypiipmxmv      # Gori
+supabase migration list --linked                      # what prod already has
+supabase db push --linked --dry-run                   # should list only the two site migrations
+supabase db push --linked
+```
+
+- `20261022000001_site_schema.sql`: the `site` schema, RLS, grants, the public `site` bucket.
+- `20261022000002_lock_public_schema.sql`: stops Supabase's default privileges from granting
+  anon/authenticated on future `public` tables (the backend connects as postgres, unaffected).
+- Expose the `site` schema to the API: Dashboard → Project Settings → Data API → Exposed
+  schemas → add `site`.
+- Real Gldanula data (flats, renders, floor plans, regions; every flat available, no prices):
+  `supabase db query --linked -f supabase/prod/gldanula.sql` (refuses to run twice).
+  Regenerate with `node apps/web/scripts/gen-demo.mjs --prod`. `supabase/seed.sql` is demo
+  data and must never be loaded in production.
+- Staff accounts: `node --env-file=.env.production.local scripts/create-staff.mjs …` (see below).
+- Auth → URL Configuration: Site URL = the site's address, redirect URL `<site>/**`.
+
+### 2. Render web service
+
+| Setting | Value |
+|---|---|
+| Repository / branch | `iraclette/control-access`, `platform-v2` (once the website PRs are merged) |
+| Root directory | `apps/web` |
+| Build command | `npm ci && npm run build` |
+| Start command | `npm run start` (Next.js reads Render's `PORT`) |
+| Build filters | include `apps/web/**` |
+| Plan | Starter |
+
+Environment variables (`NEXT_PUBLIC_*` are baked in at build time: redeploy after changing):
+
+| Name | Value |
+|---|---|
+| `NODE_VERSION` | `22` |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://fgaolpnfmnlypiipmxmv.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Gori's publishable key |
+| `SUPABASE_SECRET_KEY` | Gori's secret key (server only: contact form) |
+| `NEXT_PUBLIC_SITE_URL` | the site's public address |
+| `NEXT_PUBLIC_DEMO` | `0` |
+| `ACCESS_API_URL` | the access backend's URL (developer console; needs the dev-console backend merged) |
+
+Images that ship with the site (`/projects/...`) are served from `apps/web/public`;
+staff uploads go to the `site` storage bucket.
+
+## Floor plans
+
+When a building has `floor_plan` views (each with its `floor`), the building view works
+floor by floor: the facade shows one band per floor (the bounding box of that floor's flat
+regions on the facade, so staff only trace flats), a floor opens its plan, and each flat on
+the plan is a region with its number. Buildings without plans keep picking flats on the
+facade. Staff upload a plan under Building images (type "Floor plan" + floor number) and
+mark its flats in the region editor, which lists only that floor's flats.
+
+Gldanula's plans are cut from the architect's PDF (pages 3–11, floors 2–10) at 200 dpi;
+flat outlines come from the party walls, merged pairs (two flats over 70 m²) split by area.
+Data: `apps/web/scripts/data/gldanula-floor-plans.json`, images `public/projects/gldanula/floor-*.webp`.
 
 ## Staff console (`/staff`)
 

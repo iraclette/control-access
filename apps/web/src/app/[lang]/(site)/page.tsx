@@ -36,7 +36,7 @@ export default async function HomePage() {
       <section className="mx-auto max-w-6xl px-4 py-12">
         <div className="mb-6 flex items-end justify-between gap-4">
           <h2 className="text-2xl font-semibold">{dict.home.ourProjects}</h2>
-          <Link href="/projects" className="text-sm text-accent hover:underline">
+          <Link href="/projects" className="shrink-0 whitespace-nowrap text-sm text-accent hover:underline">
             {dict.home.allProjects} →
           </Link>
         </div>
