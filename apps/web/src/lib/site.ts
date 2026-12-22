@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getSupabaseClient } from "@/lib/supabase";
 import type { Localized } from "@/i18n/format";
+import { byFloorAndNumber } from "@/lib/flatOrder";
 import { flatPrice, flatRate } from "@/lib/pricing";
 
 export { flatPrice, flatRate };
@@ -99,7 +100,7 @@ export const fetchProject = cache(async (slug: string) => {
   const buildingIds = (buildings ?? []).map((b) => b.id);
 
   const [flats, views, progress] = await Promise.all([
-    supabase.from("flats").select(FLAT_COLUMNS).in("building_id", buildingIds).order("floor").order("number"),
+    supabase.from("flats").select(FLAT_COLUMNS).in("building_id", buildingIds),
     supabase
       .from("views")
       .select("id, building_id, kind, label, image_path, image_width, image_height, floor, sort_order")
@@ -123,7 +124,7 @@ export const fetchProject = cache(async (slug: string) => {
   return {
     project: project as Project,
     buildings: (buildings ?? []) as Building[],
-    flats: (flats.data ?? []) as Flat[],
+    flats: ((flats.data ?? []) as Flat[]).sort(byFloorAndNumber),
     views: (views.data ?? []) as BuildingView[],
     hotspots: (hotspots ?? []) as Hotspot[],
     progress: (progress.data ?? []) as ProgressUpdate[],
@@ -137,14 +138,14 @@ export const fetchAllFlats = cache(async (): Promise<FlatListing[]> => {
   const [projects, buildings, flats] = await Promise.all([
     fetchProjects(),
     supabase.from("buildings").select("id, project_id"),
-    supabase.from("flats").select(FLAT_COLUMNS).order("floor").order("number"),
+    supabase.from("flats").select(FLAT_COLUMNS),
   ]);
   throwIf(buildings.error ?? flats.error);
 
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const projectByBuilding = new Map((buildings.data ?? []).map((b) => [b.id, projectById.get(b.project_id)]));
 
-  return ((flats.data ?? []) as Flat[]).flatMap((flat) => {
+  return ((flats.data ?? []) as Flat[]).sort(byFloorAndNumber).flatMap((flat) => {
     const project = projectByBuilding.get(flat.building_id);
     if (!project) return [];
     return [
