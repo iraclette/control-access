@@ -1,0 +1,10 @@
+{
+  "name": "access_core",
+  "version": "0.1.0",
+  "description": "Door/elevator controller logic with no Arduino calls, so it runs (and is tested) on a PC too",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": {
+    "bblanchon/ArduinoJson": "^7.2.0"
+  }
+}

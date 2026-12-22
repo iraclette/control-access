@@ -1,0 +1,98 @@
+name: Firmware
+
+# Tests the v2 controller logic without hardware. Builds only: nothing here uploads or
+# activates firmware (that's firmware-release.yml, main only), and no secrets are used.
+
+on:
+  pull_request:
+    paths:
+      - "esp32/**"
+      - "backend/**"
+      - ".github/workflows/firmware.yml"
+  push:
+    branches: [platform-v2]
+    paths:
+      - "esp32/**"
+      - "backend/**"
+      - ".github/workflows/firmware.yml"
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (layer 1)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: esp32/controller
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ hashFiles('esp32/controller/platformio.ini') }}
+      - run: pip install platformio==6.1.18
+      - run: pio test -e native
+
+  esp32:
+    name: ESP32 builds (compile only)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: esp32/controller
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ hashFiles('esp32/controller/platformio.ini') }}
+      - run: pip install platformio==6.1.18
+      # Placeholder values: these binaries are thrown away.
+      - run: cp src/secrets.h.example src/secrets.h
+      # v1 (the firmware in the building) must keep building exactly as before.
+      - run: pio run -e door -e elevator -e enroller
+      - run: pio run -e core-esp32
+
+  host:
+    name: Controller against the backend (layer 2)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      REQUIRE_FIRMWARE_HOST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+      - run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: Build the controller for Linux
+        working-directory: esp32/controller
+        run: pio run -e host
+      - name: Run it against the backend
+        working-directory: backend
+        run: python -m pytest -q tests/test_firmware_host.py
