@@ -165,10 +165,9 @@ function gldanulaRenders() {
   };
 }
 
-// One plan image per floor, cropped from the architect's PDF (pages 3–11) at 200 dpi, with
-// each flat's outline found from its party walls (scripts/data/gldanula-floor-plans.json:
-// floor -> [{ number, area, row, points }]). Rebuilt by the extraction script kept with
-// the PDF; the image crop and the points share one frame.
+// One simple drawing per floor (scripts/draw-floor-plans.mjs), with each flat's
+// outline from scripts/data/gldanula-floor-plans.json: floor -> [{ number, area, row, points }].
+// The drawings and the points share one frame.
 function gldanulaFloorPlans() {
   const regions = JSON.parse(readFileSync(join(here, "data", "gldanula-floor-plans.json"), "utf8"));
   return Object.entries(regions).map(([floor, flats]) => ({

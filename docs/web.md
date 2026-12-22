@@ -148,9 +148,11 @@ the plan is a region with its number. Buildings without plans keep picking flats
 facade. Staff upload a plan under Building images (type "Floor plan" + floor number) and
 mark its flats in the region editor, which lists only that floor's flats.
 
-Gldanula's plans are cut from the architect's PDF (pages 3–11, floors 2–10) at 200 dpi;
-flat outlines come from the party walls, merged pairs (two flats over 70 m²) split by area.
-Data: `apps/web/scripts/data/gldanula-floor-plans.json`, images `public/projects/gldanula/floor-*.webp`.
+Gldanula's plans (floors 2-10) are simple drawings made by
+`node apps/web/scripts/draw-floor-plans.mjs` (walls, doors, a little furniture), not the
+architect's sheets: their text and measurements aren't published. Each flat's outline comes from the party walls in the architect's
+PDF, so the drawing and the clickable areas share the same data:
+`apps/web/scripts/data/gldanula-floor-plans.json`, images `public/projects/gldanula/floor-*.webp`.
 
 ## Staff console (`/staff`)
 

@@ -47,6 +47,22 @@ type FloorBand = {
 //
 // Every shape is a real link or button: Tab/Enter work, screen readers read its label,
 // and on touch screens the first tap previews and the second opens.
+// Centre of area, so the number of an L-shaped flat sits inside it, clear of the corner.
+function centroid(points: [number, number][]): [number, number] {
+  let area = 0;
+  let x = 0;
+  let y = 0;
+  points.forEach(([x0, y0], i) => {
+    const [x1, y1] = points[(i + 1) % points.length];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross;
+    x += (x0 + x1) * cross;
+    y += (y0 + y1) * cross;
+  });
+  // A flat line has no area: fall back to its first point.
+  return area === 0 ? points[0] : [x / (3 * area), y / (3 * area)];
+}
+
 export default function BuildingExplorer({
   views,
   hotspots,
@@ -407,10 +423,7 @@ export default function BuildingExplorer({
             {onPlan &&
               flatShapes.map((h) => {
                 const flat = flatById.get(h.flat_id)!;
-                const cx =
-                  h.points.reduce((a, p) => a + p[0], 0) / h.points.length;
-                const cy =
-                  h.points.reduce((a, p) => a + p[1], 0) / h.points.length;
+                const [cx, cy] = centroid(h.points);
                 return (
                   <span
                     key={`n-${h.id}`}
