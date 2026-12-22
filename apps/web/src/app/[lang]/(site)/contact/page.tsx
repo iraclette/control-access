@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import LeadForm from "@/components/LeadForm";
 import { getDictionary, getLocale } from "@/i18n/server";
+import { SALES_PHONE, SALES_PHONE_HREF } from "@/lib/contact";
 import { languageAlternates } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,17 +16,11 @@ export default async function ContactPage() {
       <div>
         <h1 className="text-3xl font-semibold">{dict.contact.title}</h1>
         <p className="mt-3 text-muted">{dict.contact.text}</p>
-        <div className="mt-8 space-y-4 rounded-xl border border-line bg-surface p-5 text-sm">
-          <p className="text-xs text-muted">{dict.contact.placeholderNote}</p>
-          <div>
-            <p className="font-medium">{dict.contact.salesOffice}</p>
-            <p className="text-muted">Gori, Georgia</p>
-            <p className="text-muted">{dict.contact.hours}</p>
-          </div>
-          <div>
-            <p className="font-medium">{dict.contact.phoneLabel}</p>
-            <p className="text-muted">+995 5XX XX XX XX</p>
-          </div>
+        <div className="mt-8 rounded-xl border border-line bg-surface p-5">
+          <p className="text-sm text-muted">{dict.contact.phoneLabel}</p>
+          <a href={SALES_PHONE_HREF} className="mt-1 inline-block text-xl font-semibold tabular-nums hover:text-accent">
+            {SALES_PHONE}
+          </a>
         </div>
       </div>
       <div className="rounded-xl border border-line bg-surface p-6">
