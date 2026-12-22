@@ -4,6 +4,7 @@ import ProjectCard from "@/components/ProjectCard";
 import { LogoMark } from "@/components/Logo";
 import { getDictionary, getLocale } from "@/i18n/server";
 import { fetchAllFlats, fetchProjects } from "@/lib/site";
+import { SALES_PHONE, SALES_PHONE_HREF } from "@/lib/contact";
 import { languageAlternates } from "@/lib/seo";
 
 export const revalidate = 60;
@@ -65,9 +66,14 @@ export default async function HomePage() {
         <div className="rounded-xl border border-line bg-surface p-6">
           <h2 className="text-xl font-semibold">{dict.home.ctaTitle}</h2>
           <p className="mt-2 text-muted">{dict.home.ctaText}</p>
-          <Link href="/contact" className="mt-4 inline-flex rounded-lg bg-brand px-5 py-2.5 text-sm font-medium text-brand-fg hover:opacity-90">
-            {dict.home.ctaButton}
-          </Link>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <Link href="/contact" className="inline-flex rounded-lg bg-brand px-5 py-2.5 text-sm font-medium text-brand-fg hover:opacity-90">
+              {dict.home.ctaButton}
+            </Link>
+            <a href={SALES_PHONE_HREF} className="font-medium tabular-nums hover:text-accent">
+              {SALES_PHONE}
+            </a>
+          </div>
         </div>
       </section>
     </>
