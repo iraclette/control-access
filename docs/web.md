@@ -157,7 +157,8 @@ PDF, so the drawing and the clickable areas share the same data:
 ## Staff console (`/staff`)
 
 Staff sign in with a Supabase Auth account that has a row in `site.staff`
-(role `staff`, or `dev` for the developer). Pages:
+(role `staff`, `access` for the person who hands out keys, or `dev` for the developer, who
+gets everything). What `staff` sees:
 
 - **Overview**: new requests, flats by status per project.
 - **Flats & prices**: per flat, tap Available/Reserved/Sold, set an own price per m² (empty =
@@ -190,6 +191,25 @@ node --env-file=.env.local scripts/create-staff.mjs someone@example.com staff "T
 The console only decides what to show; RLS is the real gate. Verified locally: staff can
 edit flats, read leads and upload images; a signed-in non-staff account changes nothing,
 sees no leads and can't upload; nobody (staff included) can change roles through the API.
+
+## Key management (`/staff/access`)
+
+For the access manager (role `access`; also open to `dev`), who isn't technical and mostly
+uses a phone. It is the only thing that account sees: every other console page sends it back
+here, and it has no rights on the website's data (`site.is_staff()` leaves the role out).
+
+- Find a flat by number or resident.
+- Resident's name; access on/off; make a new code (shown once).
+- Cards: "Lost" blocks one (can be undone); "Add a card" waits for a card tapped on the
+  reader and gives it to the flat.
+
+There is no deleting, renumbering, typing a chosen code, buildings, controllers or firmware:
+that stays in the developer console. Data goes through `src/app/api/access/[...path]/route.ts`
+to the backend's `/v2/access` API; every change is in the developer's change log.
+
+```sh
+node --env-file=.env.local scripts/create-staff.mjs someone@example.com access "Their name"
+```
 
 ## Developer console (`/staff/dev`)
 

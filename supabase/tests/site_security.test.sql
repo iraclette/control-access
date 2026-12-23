@@ -1,13 +1,16 @@
 -- Security rules of the website schema, checked as each kind of caller.
 -- Run with `supabase test db` (pgTAP). Everything runs in one transaction and is rolled back.
 begin;
-select plan(21);
+select plan(28);
 
--- Two signed-in users: one staff member, one ordinary account (e.g. a future resident).
+-- Three signed-in users: a staff member, an ordinary account (e.g. a future resident), an access manager.
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'staff@test.local'),
-  ('22222222-2222-4222-8222-222222222222', 'someone@test.local');
-insert into site.staff (user_id, role) values ('11111111-1111-4111-8111-111111111111', 'staff');
+  ('22222222-2222-4222-8222-222222222222', 'someone@test.local'),
+  ('33333333-3333-4333-8333-333333333333', 'access@test.local');
+insert into site.staff (user_id, role) values
+  ('11111111-1111-4111-8111-111111111111', 'staff'),
+  ('33333333-3333-4333-8333-333333333333', 'access');
 insert into site.leads (name, phone) values ('Test lead', '+995555000000');
 
 create function pg_temp.as_user(uid uuid) returns void language sql as $$
@@ -94,6 +97,26 @@ select throws_ok(
   $$update site.staff set role = 'dev' where user_id = '11111111-1111-4111-8111-111111111111'$$,
   '42501', null, 'staff cannot promote themselves');
 reset role;
+
+-- ---------- access manager: hands out keys through the backend, nothing here ----------
+
+set local role authenticated;
+select pg_temp.as_user('33333333-3333-4333-8333-333333333333');
+select is((select role from site.staff), 'access', 'an access manager can read their own role, and only theirs');
+select is((select count(*)::int from site.projects), 3, 'an access manager sees only published projects');
+with changed as (update site.flats set status = 'sold' returning 1)
+select is((select count(*)::int from changed), 0, 'an access manager cannot change any flat for sale');
+select is((select count(*)::int from site.leads), 0, 'an access manager sees no leads');
+select throws_ok(
+  $$insert into storage.objects (bucket_id, name) values ('site', 'x.png')$$,
+  '42501', null, 'an access manager cannot upload website images');
+select throws_ok(
+  $$update site.staff set role = 'dev' where user_id = '33333333-3333-4333-8333-333333333333'$$,
+  '42501', null, 'an access manager cannot promote themselves');
+reset role;
+select throws_ok(
+  $$update site.staff set role = 'boss' where user_id = '33333333-3333-4333-8333-333333333333'$$,
+  '23514', null, 'unknown roles are refused');
 
 select * from finish();
 rollback;

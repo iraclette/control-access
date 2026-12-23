@@ -48,12 +48,20 @@ def staff_role(db: Session, user_id: str) -> str | None:
         return None
 
 
-def require_dev(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> str:
+def _require(roles: tuple[str, ...], authorization: str | None, db: Session, refusal: str) -> str:
     if not settings.SUPABASE_URL and not settings.SUPABASE_JWT_SECRET:
         raise HTTPException(status_code=503, detail="staff login not configured")
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="missing token")
     user_id = verify_supabase_token(authorization.split(" ", 1)[1].strip())
-    if staff_role(db, user_id) != "dev":
-        raise HTTPException(status_code=403, detail="developer access only")
+    if staff_role(db, user_id) not in roles:
+        raise HTTPException(status_code=403, detail=refusal)
     return user_id
+
+
+def require_dev(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> str:
+    return _require(("dev",), authorization, db, "developer access only")
+
+
+def require_access(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> str:
+    return _require(("dev", "access"), authorization, db, "access managers only")
