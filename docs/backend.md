@@ -1,8 +1,11 @@
 # Access backend (`backend/`)
 
-FastAPI + SQLAlchemy + Alembic. Serves the ESP32 controllers (`/device/*`), the old admin UI
-(`/admin-ui/*`, `/admin/*`) and the website consoles' APIs (`/v2/dev/*`, `/v2/access/*`).
-Production: Render service `control-access`, database = the Supabase project "Gori".
+FastAPI + SQLAlchemy + Alembic. Serves the ESP32 controllers (`/device/*`), the website
+consoles' APIs (`/v2/dev/*`, `/v2/access/*`) and the token API (`/admin/*`, used by the
+firmware upload in CI). It has no pages of its own: people use the website's `/staff`.
+Production: Render service `developer22-access` (its address is still
+`control-access.onrender.com`, which is built into the controllers), database = the Supabase
+project "Developer22".
 
 ## Run it locally (never against production)
 
@@ -51,7 +54,7 @@ in `web.yml`, which starts the backend for the developer console tests.
 
 For the website's developer console (`/staff/dev`). Reads: `overview`, `devices`, `firmware`,
 `buildings`, `scans`, `flats`, `flats/{id}`, `audit` (`app/api/routes/dev.py`). Changes
-(`app/api/routes/dev_admin.py`): everything the old admin panel does, with the same rules
+(`app/api/routes/dev_admin.py`): everything the old admin panel did, with the same rules
 (unique flat numbers and PINs, 4–12 digit PINs, releases uploaded inactive), plus:
 
 - every change is written to `dev_audit_log` with the staff member's user id;
@@ -61,8 +64,8 @@ For the website's developer console (`/staff/dev`). Reads: `overview`, `devices`
 - uploads must be ESP32 images (first byte `0xE9`) of at most 4 MB.
 
 It never returns the device secret, PIN or tag hashes (tags show an 8-digit prefix), or
-firmware binaries. A generated PIN is returned once and never stored in clear. The old admin
-panel (`/admin-ui`, `/admin/*`) is unchanged and keeps working alongside.
+firmware binaries. A generated PIN is returned once and never stored in clear. The old
+admin panel (`/admin-ui`) is gone; the `/admin/*` API with `ADMIN_TOKEN` stays.
 
 Auth: the website forwards the staff member's Supabase access token (via its `/api/dev/*`
 relay). The backend verifies it against the project's public keys

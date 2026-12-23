@@ -1,8 +1,8 @@
 name: Build and upload ESP32 firmware
 
 # Builds door + elevator firmware and uploads them as releases whenever esp32/
-# code changes. Upload only -- activation stays a manual step in the admin UI
-# (Firmware page), so a bad push can't roll out to live doors by itself.
+# code changes. Upload only -- activation stays a manual step in the
+# developer console (/staff/dev, Firmware), so a bad push can't roll out to live doors by itself.
 
 on:
   push:
@@ -75,4 +75,4 @@ jobs:
             echo "::error::Upload failed with HTTP $HTTP_CODE"
             exit 1
           fi
-          echo "::notice::Uploaded ${{ matrix.env }} ${{ steps.meta.outputs.version }}. Activate it from the admin UI Firmware page when you're ready to roll it out."
+          echo "::notice::Uploaded ${{ matrix.env }} ${{ steps.meta.outputs.version }}. Activate it from the developer console's Firmware page when you're ready to roll it out."
