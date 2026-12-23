@@ -285,6 +285,7 @@ const en = {
       codeIs: "New code",
       codeOnce: "Write it down now and give it to the resident. You won't be able to see it again.",
       cards: "Cards",
+      cardCount: "Cards: {n}",
       noCards: "This flat has no cards yet.",
       card: "Card {n}",
       lost: "Lost",

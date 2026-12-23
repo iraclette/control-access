@@ -213,8 +213,8 @@ node --env-file=.env.local scripts/create-staff.mjs someone@example.com access "
 
 ## Developer console (`/staff/dev`)
 
-Only listed for the `dev` role. Everything the old admin panel (`/admin-ui` on the backend)
-can do, with personal accounts instead of the shared password, and a change log:
+Only listed for the `dev` role. Everything the old admin panel (`/admin-ui`, removed)
+could do, with personal accounts instead of the shared password, and a change log:
 
 - **Overview**: counts, controllers (type, building, unlock time, enable/disable, firmware and
   whether it will update), registering a controller, forcing a full sync.

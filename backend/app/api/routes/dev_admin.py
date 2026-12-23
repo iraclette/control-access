@@ -37,11 +37,11 @@ from app.schemas.dev import (
 from .admin import bump_version
 from .devices import DEVICE_TYPES
 
-# Developer console (website /staff/dev): everything the old admin panel (/admin-ui) can do,
-# for accounts with role `dev` instead of the shared ADMIN_TOKEN. Same rules as the old
-# panel, plus: every change is written to dev_audit_log, and anything that changes who can
+# Developer console (website /staff/dev): everything the old admin panel (/admin-ui, removed) could do,
+# for accounts with role `dev` instead of the shared ADMIN_TOKEN. Same rules as
+# that panel, plus: every change is written to dev_audit_log, and anything that changes who can
 # get in bumps the sync version so devices pick it up on their next check.
-# The ESP32 endpoints (/device/*) and the old panel are untouched.
+# The ESP32 endpoints (/device/*) are untouched.
 router = APIRouter(prefix="/v2/dev", tags=["dev"])
 
 MAX_FIRMWARE_BYTES = 4 * 1024 * 1024
