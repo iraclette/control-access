@@ -8,6 +8,11 @@ class Settings(BaseSettings):
     ADMIN_TOKEN : str
     DEVICE_SECRET : str
 
+    # Staff logins for the /v2 endpoints come from Supabase Auth. Optional so the service
+    # still starts without them; the /v2 endpoints then answer 503.
+    SUPABASE_URL : str | None = None          # tokens verified via its JWKS (ES256/RS256 keys)
+    SUPABASE_JWT_SECRET : str | None = None   # legacy HS256 projects
+
     # Firmware up to 1.0.12 buffers and parses the whole /sync response at once and runs
     # out of memory at about 200 tags, before it reads the OTA offer: it can never update
     # itself out of that. A device listed in LEGACY_SYNC_DEVICES (comma-separated IDs),
