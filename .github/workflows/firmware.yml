@@ -40,7 +40,7 @@ jobs:
           path: ~/.platformio
           key: pio-native-${{ hashFiles('esp32/controller/platformio.ini') }}
       - run: pip install platformio==6.1.18
-      - run: pio test -e native
+      - run: pio test -e native -e native-v1
 
   esp32:
     name: ESP32 builds (compile only)
