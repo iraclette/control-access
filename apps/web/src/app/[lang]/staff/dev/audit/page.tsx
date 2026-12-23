@@ -44,7 +44,7 @@ function Audit({ api }: { api: DevApi }) {
                 {log.data.map((e) => (
                   <tr key={e.id} className="border-t border-line align-top">
                     <td className={`${ui.td} whitespace-nowrap text-xs text-muted`}>{when(e.created_at)}</td>
-                    <td className={`${ui.td} text-xs`}>{e.email ?? e.user_id.slice(0, 8)}</td>
+                    <td className={`${ui.td} text-xs`}>{e.email ?? (e.user_id.startsWith("device:") ? e.user_id.slice(7) : e.user_id.slice(0, 8))}</td>
                     <td className={ui.td}>
                       <span className="font-medium">{t.actions[e.action] ?? e.action}</span>
                       {e.target && <span className="ml-2 font-mono text-xs text-muted">{e.target}</span>}

@@ -7,6 +7,7 @@ const ALLOWED: Allowed = [
   ["POST", /^(flats|buildings|devices|firmware|sync\/refresh)$/],
   ["PATCH", /^(flats|tags|buildings)\/\d+$/],
   ["PATCH", /^devices\/[A-Za-z0-9_-]{1,64}$/],
+  ["PUT", /^devices\/[A-Za-z0-9_-]{1,64}\/enroller-pin$/],
   ["DELETE", /^(flats|tags|scans)\/\d+$/],
   ["PUT", /^flats\/\d+\/pin$/],
   ["POST", /^flats\/\d+\/(pin\/generate|tags)$/],

@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.security import hash_pin
 from app.core.staff_auth import require_dev
 from app.db.session import get_db
-from app.models import Building, DevAuditLog, Device, FirmwareRelease, Flat, PendingScan, RfidTag
+from app.models import Building, DevAuditLog, Device, EnrollerPin, FirmwareRelease, Flat, PendingScan, RfidTag
 from app.schemas.dev import (
     ActivateIn,
     BuildingCreateIn,
@@ -34,6 +34,7 @@ from app.schemas.dev import (
     TagCreateIn,
     TagPatchIn,
 )
+from app.schemas.enroll import SetEnrollerPinIn
 from .admin import bump_version
 from .devices import DEVICE_TYPES
 
@@ -334,6 +335,26 @@ def patch_device(device_id: str, payload: DevicePatchIn, user: str = Depends(req
         audit(db, user, "device.update", f"device:{device_id}", **changes)
         db.commit()
     return device_out(db, d)
+
+
+@router.put("/devices/{device_id}/enroller-pin", status_code=204)
+def set_enroller_pin(device_id: str, payload: SetEnrollerPinIn, user: str = Depends(require_dev), db: Session = Depends(get_db)):
+    """The PIN typed on a desk enroller to unlock it. Setting it also ends a lockout."""
+    from .enroll import hash_enroller_pin  # enroll.py imports this module
+
+    d = get_or_404(db, Device, device_id, "device")
+    if d.device_type != "enroller":
+        raise HTTPException(status_code=422, detail="only an enroller has a PIN")
+    row = db.get(EnrollerPin, device_id)
+    if row is None:
+        row = EnrollerPin(device_id=device_id, pin_hash="")
+        db.add(row)
+    row.pin_hash = hash_enroller_pin(payload.pin)
+    row.failures = 0
+    row.locked_until = None
+    audit(db, user, "device.enroller_pin", f"device:{device_id}")
+    db.commit()
+    return Response(status_code=204)
 
 
 # ---------- firmware ----------
