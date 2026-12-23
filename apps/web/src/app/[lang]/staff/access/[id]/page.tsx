@@ -31,7 +31,10 @@ function FlatKeys({ api, id }: { api: DevApi; id: string }) {
         !error && <p className="text-lg text-muted">{dict.staff.common.loading}</p>
       ) : (
         <>
-          <h1 className="text-3xl font-semibold">{fmt(t.flatTitle, { flat: flat.label })}</h1>
+          <div>
+            <h1 className="text-3xl font-semibold">{fmt(t.flatTitle, { flat: flat.label })}</h1>
+            {flat.building_name && <p className="text-lg text-muted">{flat.building_name}</p>}
+          </div>
           <Resident flat={flat} api={api} reload={reload} />
           <Code flat={flat} api={api} reload={reload} />
           <Cards flat={flat} api={api} reload={reload} />

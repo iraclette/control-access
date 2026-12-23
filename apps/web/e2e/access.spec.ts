@@ -43,7 +43,9 @@ test.describe("key management", () => {
 
     test("a resident's name, code, cards and access, from a phone", async ({ page, request }) => {
       await signIn(page, ACCESS);
-      await page.getByRole("searchbox").fill("7");
+      await expect(page.getByText("Gori Residence I", { exact: true })).toBeVisible();
+      await page.getByRole("searchbox").fill("007"); // the real flats are numbered 001, 002…
+      await expect(page.getByRole("listitem").first()).toContainText(/№7.*Cards: \d/);
       await page.getByRole("listitem").first().getByRole("link").click();
       await expect(page.getByRole("heading", { name: "Flat №7", exact: true })).toBeVisible();
 
