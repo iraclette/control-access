@@ -5,10 +5,12 @@ from fastapi import FastAPI, Header, HTTPException, Request
 
 from app.core.config import settings
 from app.api.routes.device import router as device_router
+from app.api.routes.enroll import router as enroll_router
 from app.api.routes import admin_router, buildings_router, devices_router, firmware_router, tags_router, scans_router, dev_router, dev_admin_router, access_router
 
 app = FastAPI(title="Building Access API (v1)")
 app.include_router(device_router)
+app.include_router(enroll_router)
 app.include_router(admin_router)
 app.include_router(buildings_router)
 app.include_router(devices_router)
