@@ -55,6 +55,7 @@ class Flow {
   void key(char k, uint32_t now);  // '0'-'9', '*' = back, '#' = OK
   void card(const std::string& hash, uint32_t now);
   void tick(uint32_t now);
+  void wake(uint32_t now) { lastInput_ = now; }
 
   bool takeRequest(Request& out);  // send it, then call reply()
   void reply(const Reply& r, uint32_t now);

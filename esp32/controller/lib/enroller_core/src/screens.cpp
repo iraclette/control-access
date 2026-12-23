@@ -15,7 +15,7 @@ static const char *T_CONNECTING = "უკავშირდება ინტ�
                   *T_WRONG = "არასწორი PIN", *T_NOFLAT = "ბინა ვერ მოიძებნა", *T_BLOCKED = "ბარათი დაბლოკილია",
                   *T_OTHER = "ბარათი სხვა შენობისაა", *T_NONET = "ვერ გაიგზავნა", *T_AGAIN = "სცადეთ თავიდან",
                   *T_UNREG = "უცნობი მოწყობილობა",
-                  *T_BACK = "უკან", *T_ERASE = "წაშლა", *T_NEXT = "შემდეგ", *T_YES = "დიახ", *T_NO = "არა";
+                  *T_BACK = "უკან", *T_ERASE = "წაშლა", *T_NEXT = "შემდეგ", *T_YES = "დიახ", *T_NO = "არა", *T_CHARGE = "დატენეთ";
 
 static std::string flatName(const std::string& n) { return "ბინა " + n; }
 static std::string cardsText(int n) { return "ბარათები: " + std::to_string(n); }
@@ -45,6 +45,19 @@ static void spinner(Canvas& c, float cx, float cy, uint32_t ms) {
   }
 }
 
+// Top right corner; red, with a word on the PIN screen, when it needs charging.
+static void batteryIcon(Canvas& c, int percent, bool word) {
+  if (percent == Battery::UNKNOWN) return;
+  bool low = percent <= Battery::LOW_PERCENT;
+  Color col = low ? Color{255, 96, 90} : SOFT;
+  c.roundRect(204, 8, 24, 13, 3, col);
+  c.rect(228, 12, 2, 5, col);
+  c.rect(206, 10, 20, 9, NAVY);
+  int w = percent * 18 / 100;
+  c.rect(207, 11, w < 2 ? 2 : w, 7, col);
+  if (low && word) c.text(FONT_SMALL, T_CHARGE, 197, 21, col, Align::Right);
+}
+
 enum class Mark { Check, Cross };
 
 static void result(Canvas& c, Color back, Mark mark, const char* title, const std::string& sub) {
@@ -63,7 +76,7 @@ static void result(Canvas& c, Color back, Mark mark, const char* title, const st
 
 bool animated(Screen s) { return s == Screen::Connecting || s == Screen::Sending || s == Screen::Tap; }
 
-void draw(Canvas& c, const View& v, uint32_t ms, const std::string& deviceId) {
+void draw(Canvas& c, const View& v, uint32_t ms, const std::string& deviceId, int battery) {
   switch (v.screen) {
     case Screen::Added: return result(c, GREEN, Mark::Check, T_ADDED, flatName(v.flat));
     case Screen::Moved: return result(c, GREEN, Mark::Check, T_MOVED, flatName(v.flat));
@@ -79,6 +92,7 @@ void draw(Canvas& c, const View& v, uint32_t ms, const std::string& deviceId) {
   }
 
   c.clear(v.screen == Screen::AskMove ? AMBER : NAVY);
+  if (v.screen != Screen::AskMove) batteryIcon(c, battery, v.screen == Screen::Pin);
   switch (v.screen) {
     case Screen::Connecting:
     case Screen::Sending:
@@ -86,7 +100,7 @@ void draw(Canvas& c, const View& v, uint32_t ms, const std::string& deviceId) {
       c.paragraph(FONT_TITLE, v.screen == Screen::Sending ? T_SENDING : T_CONNECTING, 168, 220, 30, WHITE);
       break;
     case Screen::Pin: {
-      c.text(FONT_TITLE, T_PIN, 120, 52, WHITE);
+      c.text(FONT_TITLE, T_PIN, 120, 60, WHITE);
       c.roundRect(16, 88, 208, 68, 16, PANEL);
       int n = (int)v.typed.size(), gap = n > 7 ? 15 : 24;
       for (int i = 0; i < n; i++) c.disc(120 + (i - (n - 1) / 2.f) * gap, 122, n > 7 ? 5 : 8, WHITE);
@@ -144,6 +158,7 @@ std::vector<TextUse> allTexts() {
   // The two hints share the 146 pixels between their keys.
   for (std::string s : {std::string(T_ERASE) + "  " + T_NEXT, std::string(T_NO) + "  " + T_YES, std::string(T_BACK)})
     all.push_back({&FONT_SMALL, s, 146});
+  all.push_back({&FONT_SMALL, T_CHARGE, 180});
   all.push_back({&FONT_BIG, "0000", 200});
   return all;
 }

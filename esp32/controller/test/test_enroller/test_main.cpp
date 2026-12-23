@@ -287,13 +287,31 @@ void test_strips_draw_the_same_picture_as_one_piece() {
     v.typed = "12";
     v.flat = v.cardFlat = "045";
     Canvas all(whole, 0, 240);
-    draw(all, v, 700, "A1B2C3D4E5F6");
+    draw(all, v, 700, "A1B2C3D4E5F6", 10);
     for (int y = 0; y < 240; y += 24) {
       Canvas part(strip, y, 24);
-      draw(part, v, 700, "A1B2C3D4E5F6");
+      draw(part, v, 700, "A1B2C3D4E5F6", 10);
       TEST_ASSERT_EQUAL_MEMORY(whole + y * 240, strip, sizeof strip);
     }
   }
+}
+
+void test_battery_level_is_steady_and_optional() {
+  Battery b;
+  TEST_ASSERT_EQUAL(Battery::UNKNOWN, b.percent());
+  b.sample(120);  // nothing wired to the pin
+  TEST_ASSERT_EQUAL(Battery::UNKNOWN, b.percent());
+  b.sample(4200);
+  TEST_ASSERT_EQUAL(100, b.percent());
+  Battery c;
+  c.sample(3800);
+  TEST_ASSERT_EQUAL(52, c.percent());
+  c.sample(3650);  // one WiFi burst
+  TEST_ASSERT_EQUAL(52, c.percent());
+  for (int i = 0; i < 100; i++) c.sample(3600);
+  TEST_ASSERT_TRUE(c.percent() <= Battery::LOW_PERCENT);
+  for (int i = 0; i < 100; i++) c.sample(3200);
+  TEST_ASSERT_EQUAL(0, c.percent());
 }
 
 int main() {
@@ -314,5 +332,6 @@ int main() {
   RUN_TEST(test_reading_the_servers_json);
   RUN_TEST(test_every_text_can_be_drawn_and_fits);
   RUN_TEST(test_strips_draw_the_same_picture_as_one_piece);
+  RUN_TEST(test_battery_level_is_steady_and_optional);
   return UNITY_END();
 }

@@ -10,6 +10,7 @@
 #include <time.h>
 
 #include "../certs.h"
+#include "battery.h"
 #include "flow.h"
 #include "rdm6300.h"
 #include "screens.h"
@@ -19,15 +20,17 @@
 using namespace enroller;
 
 // GPIO 2, 8 and 9 decide how the C3 boots, so nothing is wired to them.
-static const int LCD_RST = 0, LCD_CS = 1, LCD_DC = 3, RDM_RX = 4, I2C_SDA = 5, I2C_SCL = 6, LCD_SCK = 7,
+// BATTERY has to be one of the analog pins, 0-4.
+static const int BATTERY = 0, LCD_CS = 1, LCD_DC = 3, RDM_RX = 4, I2C_SDA = 5, I2C_SCL = 6, LCD_SCK = 7,
                  LCD_MOSI = 10, BUZZER = 20, LCD_LIGHT = 21;
 static const int LIGHT_CH = 0, BUZZER_CH = 2;  // on different timers
-static const uint32_t DIM_AFTER_MS = 60000;
+static const uint32_t DIM_AFTER_MS = 30000, DARK_AFTER_MS = 120000;  // on the PIN screen
 
 static Flow flow;
 static Rdm6300 reader;
 static CardOnce once;
 static KeyDebounce debounce;
+static Battery battery;
 static HardwareSerial rdm(1);
 static String deviceId;
 
@@ -50,12 +53,10 @@ static void lcd(uint8_t command, std::initializer_list<uint8_t> data = {}) {
 static void lcdBegin() {
   pinMode(LCD_CS, OUTPUT);
   pinMode(LCD_DC, OUTPUT);
-  pinMode(LCD_RST, OUTPUT);
   digitalWrite(LCD_CS, HIGH);
   SPI.begin(LCD_SCK, -1, LCD_MOSI, -1);
-  digitalWrite(LCD_RST, LOW);
-  delay(20);
-  digitalWrite(LCD_RST, HIGH);
+  delay(150);  // RES has its own resistor and capacitor, no pin
+  lcd(0x01);   // reset
   delay(150);
   lcd(0x11);  // wake up
   delay(120);
@@ -69,7 +70,7 @@ static void drawScreen(const View& view, uint32_t ms) {
   std::string id = deviceId.c_str();
   for (int y = 0; y < 240; y += STRIP) {
     Canvas c(strip, y, STRIP);
-    draw(c, view, ms, id);
+    draw(c, view, ms, id, battery.percent());
     lcd(0x2A, {0, 0, 0, 239});
     lcd(0x2B, {0, (uint8_t)y, 0, (uint8_t)(y + STRIP - 1)});
     SPI.beginTransaction(LCD_SPI);
@@ -192,6 +193,7 @@ void setup() {
   ledcAttachPin(BUZZER, BUZZER_CH);
   ledcWriteTone(BUZZER_CH, 0);
 
+  analogReadMilliVolts(BATTERY);
   lcdBegin();
   drawScreen(flow.view(), 0);
   ledcWrite(LIGHT_CH, 255);
@@ -214,7 +216,8 @@ void setup() {
 void loop() {
   static View shown;
   static uint32_t shownAt = 0, drawnAt = 0, keysAt = 0, wifiAt = 0;
-  static bool dim = false;
+  static int light = 255, shownBattery = Battery::UNKNOWN;
+  static uint32_t batteryAt = 0;
   uint32_t now = millis();
 
   static bool announced = false;
@@ -233,7 +236,10 @@ void loop() {
 
   if (now - keysAt >= 5) {
     keysAt = now;
-    if (char k = debounce.feed(rawKey(), now)) flow.key(k, now);
+    if (char k = debounce.feed(rawKey(), now)) {
+      if (light == 0) flow.wake(now);  // can't be read in the dark, so it only turns the light on
+      else flow.key(k, now);
+    }
   }
 
   uint32_t code;
@@ -257,8 +263,14 @@ void loop() {
   play(flow.takeSound());
   buzzerTask();
 
+  if (now - batteryAt >= 1000 || batteryAt == 0) {
+    batteryAt = now;
+    battery.sample(2 * analogReadMilliVolts(BATTERY));  // two equal resistors halve it
+  }
+
   const View& view = flow.view();
-  if (!(view == shown) || drawnAt == 0) {
+  if (!(view == shown) || drawnAt == 0 || battery.percent() != shownBattery) {
+    shownBattery = battery.percent();
     if (view.screen != shown.screen) shownAt = now;
     shown = view;
     drawScreen(shown, now - shownAt);
@@ -268,10 +280,8 @@ void loop() {
     drawnAt = now;
   }
 
-  bool wantDim = view.screen == Screen::Pin && flow.idleMs(now) > DIM_AFTER_MS;
-  if (wantDim != dim) {
-    dim = wantDim;
-    ledcWrite(LIGHT_CH, dim ? 20 : 255);
-  }
+  uint32_t idle = view.screen == Screen::Pin ? flow.idleMs(now) : 0;
+  int want = idle > DARK_AFTER_MS ? 0 : idle > DIM_AFTER_MS ? 20 : 255;
+  if (want != light) ledcWrite(LIGHT_CH, light = want);
   delay(1);
 }
