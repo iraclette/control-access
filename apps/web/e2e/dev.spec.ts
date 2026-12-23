@@ -57,7 +57,7 @@ test.describe("developer console", () => {
 
     test("only the desk enroller has a PIN to set", async ({ page }) => {
       await signIn(page, DEV);
-      await page.goto("/en/staff/dev");
+      await page.getByRole("link", { name: "Developer", exact: true }).click();
       const button = page.getByRole("button", { name: "Set PIN C1B2C3D4E5F1" }); // the seeded enroller
       await expect(button).toBeVisible();
       await expect(page.getByRole("button", { name: "Edit A1B2C3D4E5F6" })).toBeVisible();
