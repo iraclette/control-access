@@ -82,6 +82,16 @@ unblock a card, assign a scanned card. It runs the developer API's own code, so 
 the change log and the sync version are the same. `tests/test_access_api.py` lists the
 allowed endpoints and checks the role is refused on every `/v2/dev` one.
 
+## Desk enroller (`/device/{id}/enroll/*`)
+
+For the box in [enroller.md](enroller.md): `unlock`, `flat`, `card` (`app/api/routes/enroll.py`).
+Each call needs the device secret **and** the operator's PIN, from a device of type
+`enroller` with a building. Five wrong PINs lock it for 15 minutes (kept in the database, so
+unplugging doesn't help). It can add a card to a flat of its building, or move one there
+after a confirmation; blocked cards and other buildings' cards are refused. Changes are in
+the change log under the device's ID. A developer sets the PIN at `/staff/dev` (stored
+scrypt-hashed in `enroller_pins`, migration `c1d8e4f7a260`).
+
 ## Going live (later, needs your go-ahead)
 
 1. Apply the Supabase migrations to Gori (`site` schema, the `public` lockdown that stops

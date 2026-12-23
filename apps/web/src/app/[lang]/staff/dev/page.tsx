@@ -131,6 +131,14 @@ function DeviceRow({ device: d, buildings, api, onChanged, onError }: { device: 
     await patch({ enabled: !d.enabled });
   }
 
+  async function setPin() {
+    const pin = prompt(fmt(t.enrollerPinPrompt, { device: d.device_id }))?.trim();
+    if (!pin) return;
+    if (!/^\d{4,12}$/.test(pin)) return onError(t.enrollerPinInvalid);
+    onError("");
+    if (await run(() => api(`devices/${encodeURIComponent(d.device_id)}/enroller-pin`, { method: "PUT", json: { pin } }))) alert(t.enrollerPinSaved);
+  }
+
   if (editing) {
     return (
       <tr className="border-t border-line align-top">
@@ -181,6 +189,9 @@ function DeviceRow({ device: d, buildings, api, onChanged, onError }: { device: 
       </td>
       <td className={ui.td}>{(d.unlock_ms / 1000).toLocaleString(lang)} s</td>
       <td className={`${ui.td} whitespace-nowrap text-right`}>
+        {d.device_type === "enroller" && (
+          <><button onClick={setPin} disabled={busy} aria-label={`${t.enrollerPin} ${d.device_id}`} className={ui.button}>{t.enrollerPin}</button>{" "}</>
+        )}
         <button onClick={() => setEditing(true)} aria-label={`${t.edit} ${d.device_id}`} className={ui.button}>{t.edit}</button>{" "}
         <button onClick={toggleEnabled} disabled={busy} aria-label={`${d.enabled ? t.disable : t.enable} ${d.device_id}`} className={d.enabled ? ui.danger : ui.button}>
           {d.enabled ? t.disable : t.enable}

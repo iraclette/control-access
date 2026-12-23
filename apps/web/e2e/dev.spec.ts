@@ -55,6 +55,26 @@ test.describe("developer console", () => {
       expect(html).not.toMatch(/"(secret|pin_hash|hash|content)"/);
     });
 
+    test("only the desk enroller has a PIN to set", async ({ page }) => {
+      await signIn(page, DEV);
+      await page.goto("/en/staff/dev");
+      const button = page.getByRole("button", { name: "Set PIN C1B2C3D4E5F1" }); // the seeded enroller
+      await expect(button).toBeVisible();
+      await expect(page.getByRole("button", { name: "Edit A1B2C3D4E5F6" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Set PIN A1B2C3D4E5F6" })).toHaveCount(0); // a door
+      const seen: string[] = [];
+      let typed = "12";
+      page.on("dialog", async (d) => {
+        seen.push(d.message());
+        await d.accept(d.type() === "prompt" ? typed : undefined);
+      });
+      await button.click();
+      await expect(page.getByText("The PIN must be 4 to 12 digits.")).toBeVisible();
+      typed = "4821";
+      await button.click();
+      await expect.poll(() => seen.at(-1)).toBe("PIN saved.");
+    });
+
     test("managing a flat's keys, with every change in the change log", async ({ page }) => {
       page.on("dialog", (dialog) => dialog.accept());
       const label = `e2e-${Date.now().toString(36)}`;
