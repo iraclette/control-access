@@ -1,7 +1,7 @@
 # Access backend (`backend/`)
 
 FastAPI + SQLAlchemy + Alembic. Serves the ESP32 controllers (`/device/*`), the old admin UI
-(`/admin-ui/*`, `/admin/*`) and, new in platform-v2, the read-only developer API (`/v2/dev/*`).
+(`/admin-ui/*`, `/admin/*`) and the website consoles' APIs (`/v2/dev/*`, `/v2/access/*`).
 Production: Render service `control-access`, database = the Supabase project "Gori".
 
 ## Run it locally (never against production)
@@ -71,14 +71,24 @@ shared secret `SUPABASE_JWT_SECRET` (HS256), then checks `site.staff.role = 'dev
 database. Without either setting the endpoints answer 503, so deploying the code alone
 changes nothing.
 
+## Key management API (`/v2/access/*`)
+
+For the access manager (`app/api/routes/access.py`, roles `access` and `dev`, same login as
+above): list and read flats, a resident's name and access switch, generate a PIN, block or
+unblock a card, assign a scanned card. It runs the developer API's own code, so the rules,
+the change log and the sync version are the same. `tests/test_access_api.py` lists the
+allowed endpoints and checks the role is refused on every `/v2/dev` one.
+
 ## Going live (later, needs your go-ahead)
 
-1. Apply the Supabase migrations to Gori (`site` schema, and the `public` lockdown that stops
-   new Alembic tables from getting API grants by default).
+1. Apply the Supabase migrations to Gori (`site` schema, the `public` lockdown that stops
+   new Alembic tables from getting API grants by default, and the `access` role).
 2. Run `alembic upgrade head` against Gori yourself (adds `dev_audit_log`). The Render start
    command only starts uvicorn, it doesn't migrate, and every console change fails until the
    table exists.
 3. Set `SUPABASE_URL` (and `SUPABASE_JWT_SECRET` if Gori still uses HS256 keys) on the
    Render service, then deploy. `requirements.txt` gained PyJWT; nothing else changes for the
    ESP32 endpoints (pinned by the contract tests).
-4. Create your account with role `dev` (`apps/web/scripts/create-staff.mjs`).
+4. Set `ACCESS_API_URL` on the website's Render service.
+5. Create the accounts: yours with role `dev`, the access manager's with role `access`
+   (`apps/web/scripts/create-staff.mjs`).

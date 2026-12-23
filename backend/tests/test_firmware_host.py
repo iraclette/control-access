@@ -117,7 +117,10 @@ class Device_:
                 pass
         code = self.proc.wait(timeout=10)
         self.proc.stdout.close()
-        self.proc.stdin.close()
+        try:
+            self.proc.stdin.close()  # flushes: a "quit" sent just as the controller restarted is still in here
+        except BrokenPipeError:
+            pass
         return code
 
 

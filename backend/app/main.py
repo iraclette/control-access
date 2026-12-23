@@ -17,7 +17,7 @@ from app.core.security import hash_pin
 from app.db.session import SessionLocal
 from app.models import Flat, SyncState, Building, Device, FirmwareRelease, RfidTag, PendingScan
 from app.api.routes.device import router as device_router
-from app.api.routes import admin_router, buildings_router, devices_router, firmware_router, tags_router, scans_router, dev_router, dev_admin_router
+from app.api.routes import admin_router, buildings_router, devices_router, firmware_router, tags_router, scans_router, dev_router, dev_admin_router, access_router
 
 app = FastAPI(title="Building Access API (v1)")
 router = APIRouter()
@@ -30,6 +30,7 @@ app.include_router(tags_router)
 app.include_router(scans_router)
 app.include_router(dev_router)
 app.include_router(dev_admin_router)
+app.include_router(access_router)
 app.include_router(router)
 
 # Static + templates
@@ -723,7 +724,10 @@ def ui_scan_discard(request: Request, scan_id: int):
 
 # ---------- emulate ESP32 ----------
 
-@router.post("/device_logs")
+# On the app, not `router`: `router` is included near the top of this file, before this
+# line runs, and FastAPI copies routes at include time -- so this endpoint 404'd and every
+# device log (BOOT LOOP, SYNC PARSE FAILED, ...) was silently dropped.
+@app.post("/device_logs")
 async def device_log(
     request: Request,
     x_device_secret: str = Header(None)
@@ -734,6 +738,6 @@ async def device_log(
     body = await request.json()
     msg = body.get("msg", "")
 
-    print(f"[ESP LOG] {msg}")
+    print(f"[ESP LOG] {msg}", flush=True)
 
     return {"ok": True}

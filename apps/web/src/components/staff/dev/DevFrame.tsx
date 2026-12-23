@@ -46,7 +46,7 @@ export const DEVICE_TYPES = ["door", "elevator", "enroller"] as const;
 
 export type DevApi = <T = unknown>(path: string, init?: { method?: string; json?: unknown; form?: FormData }) => Promise<T>;
 
-function makeApi(token: string): DevApi {
+export function makeApi(token: string, base = "/api/dev"): DevApi {
   return async (path, init = {}) => {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     let body: BodyInit | undefined;
@@ -56,7 +56,7 @@ function makeApi(token: string): DevApi {
     } else if (init.form) {
       body = init.form;
     }
-    const res = await fetch(`/api/dev/${path}`, { method: init.method ?? "GET", headers, body, cache: "no-store" });
+    const res = await fetch(`${base}/${path}`, { method: init.method ?? "GET", headers, body, cache: "no-store" });
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { detail?: unknown };
       // FastAPI validation errors come as a list of {msg}.

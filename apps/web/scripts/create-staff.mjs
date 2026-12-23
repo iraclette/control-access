@@ -1,18 +1,19 @@
 // Creates (or updates) a staff account for the staff console.
 //
-//   node --env-file=.env.local scripts/create-staff.mjs <email> <role: staff|dev> [display name]
+//   node --env-file=.env.local scripts/create-staff.mjs <email> <role: staff|access|dev> [display name]
 //
 // Prints a generated password once. Uses the service role key, so it only runs where
 // SUPABASE_SECRET_KEY is set: locally against `supabase start`, or by you against
 // production after the site schema is applied there. Roles: `staff` edits the website;
-// `dev` is you (the developer console, later).
+// `access`
+// hands out keys (residents, PINs, cards) and sees nothing else; `dev` is you (everything).
 
 import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 const [email, role, ...nameParts] = process.argv.slice(2);
-if (!email || !["staff", "dev"].includes(role)) {
-  console.error("usage: node --env-file=.env.local scripts/create-staff.mjs <email> <staff|dev> [display name]");
+if (!email || !["staff", "access", "dev"].includes(role)) {
+  console.error("usage: node --env-file=.env.local scripts/create-staff.mjs <email> <staff|access|dev> [display name]");
   process.exit(1);
 }
 

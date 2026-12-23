@@ -2,9 +2,9 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
-import { Building2, Cpu, ExternalLink, Home, Images, Inbox, LayoutGrid, LogOut } from "lucide-react";
+import { Building2, Cpu, ExternalLink, Home, Images, Inbox, KeyRound, LayoutGrid, LogOut } from "lucide-react";
 import Logo from "@/components/Logo";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -12,7 +12,8 @@ import { stripLocale } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
 import { getStaffClient } from "@/lib/staffClient";
 
-export type StaffRole = "dev" | "staff";
+// `staff` edits the website, `access` hands out keys (only /staff/access), `dev` does everything.
+export type StaffRole = "dev" | "staff" | "access";
 export type StaffContext = { session: Session; role: StaffRole };
 
 function Centered({ children }: { children: ReactNode }) {
@@ -25,6 +26,7 @@ export default function StaffShell({ children }: { children: (ctx: StaffContext)
   const supabase = getStaffClient();
   const { dict } = useI18n();
   const pathname = stripLocale(usePathname());
+  const router = useRouter();
 
   const [checking, setChecking] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
@@ -56,6 +58,12 @@ export default function StaffShell({ children }: { children: (ctx: StaffContext)
       .then(({ data }) => setRole((data?.role as StaffRole | undefined) ?? null));
   }, [session, supabase]);
 
+  // An access manager has one place to be: any other console page sends them there.
+  const misplaced = role === "access" && !pathname.startsWith("/staff/access");
+  useEffect(() => {
+    if (misplaced) router.replace("/staff/access");
+  }, [misplaced, router]);
+
   async function signIn(event: React.FormEvent) {
     event.preventDefault();
     setError("");
@@ -67,7 +75,7 @@ export default function StaffShell({ children }: { children: (ctx: StaffContext)
 
   const signOut = () => supabase.auth.signOut({ scope: "local" });
 
-  if (checking || (session && role === undefined)) {
+  if (checking || (session && (role === undefined || misplaced))) {
     return <Centered><p className="text-muted">{dict.staff.common.loading}</p></Centered>;
   }
 
@@ -106,14 +114,16 @@ export default function StaffShell({ children }: { children: (ctx: StaffContext)
     );
   }
 
-  const links = [
+  const accessOnly = role === "access";
+  const accessLink = { href: "/staff/access", label: dict.staff.access.nav, icon: KeyRound };
+  const links = accessOnly ? [accessLink] : [
     { href: "/staff", label: dict.staff.nav.dashboard, icon: Home },
     { href: "/staff/flats", label: dict.staff.nav.flats, icon: LayoutGrid },
     { href: "/staff/projects", label: dict.staff.nav.projects, icon: Building2 },
     { href: "/staff/views", label: dict.staff.nav.views, icon: Images },
     { href: "/staff/leads", label: dict.staff.nav.leads, icon: Inbox },
     // The developer console is only listed for the dev role (the backend enforces it too).
-    ...(role === "dev" ? [{ href: "/staff/dev", label: dict.staff.dev.nav, icon: Cpu }] : []),
+    ...(role === "dev" ? [accessLink, { href: "/staff/dev", label: dict.staff.dev.nav, icon: Cpu }] : []),
   ];
   const active = (href: string) => (href === "/staff" ? pathname === "/staff" : pathname.startsWith(href));
 
@@ -121,7 +131,7 @@ export default function StaffShell({ children }: { children: (ctx: StaffContext)
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="flex h-14 items-center gap-3 px-4">
-          <Link href="/staff" className="shrink-0"><Logo /></Link>
+          <Link href={accessOnly ? "/staff/access" : "/staff"} className="shrink-0"><Logo /></Link>
           <span className="hidden text-sm text-muted sm:inline">{dict.staff.title}</span>
           <div className="ml-auto flex items-center gap-1">
             <Link href="/" target="_blank" className="hidden items-center gap-1 rounded-lg px-2 py-2 text-sm text-muted hover:text-fg sm:inline-flex">
@@ -135,7 +145,7 @@ export default function StaffShell({ children }: { children: (ctx: StaffContext)
           </div>
         </div>
         {/* Tabs scroll sideways on phones; staff mostly use this from a phone, like Shelby's. */}
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-2">
+        <nav hidden={accessOnly} className={accessOnly ? undefined : "flex gap-1 overflow-x-auto px-2 pb-2"}>
           {links.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
